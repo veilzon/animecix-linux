@@ -5,13 +5,9 @@ Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
 URL:            https://github.com/veilzon/animecix-linux
 Source0:        https://github.com/veilzon/animecix-linux/archive/refs/tags/v%{version}.tar.gz
-%ifarch aarch64
-Source1:        https://github.com/DrewCyber/yggstack-ng/releases/download/v0.0.5/yggstack-linux-arm64
-%else
-Source1:        https://github.com/DrewCyber/yggstack-ng/releases/download/v0.0.5/yggstack-linux-amd64
-%endif
 
 BuildRequires:  cargo
+BuildRequires:  curl
 BuildRequires:  rust
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
@@ -41,6 +37,13 @@ Presence, intro/outro atlama ve çevrimdışı oynatma içerir.
 
 %prep
 %autosetup -n animecix-linux-%{version}
+%ifarch aarch64
+curl -fsSL --retry 3 -o yggstack-linux-arm64 \
+  https://github.com/DrewCyber/yggstack-ng/releases/download/v0.0.5/yggstack-linux-arm64
+%else
+curl -fsSL --retry 3 -o yggstack-linux-amd64 \
+  https://github.com/DrewCyber/yggstack-ng/releases/download/v0.0.5/yggstack-linux-amd64
+%endif
 
 %build
 cargo build --release --locked
@@ -48,7 +51,11 @@ cargo build --release --locked
 %install
 install -Dm755 target/release/animecix %{buildroot}%{_bindir}/animecix
 install -Dm755 target/release/animecix-calendar %{buildroot}%{_bindir}/animecix-calendar
-install -Dm755 %{SOURCE1} %{buildroot}%{_bindir}/yggstack
+%ifarch aarch64
+install -Dm755 yggstack-linux-arm64 %{buildroot}%{_bindir}/yggstack
+%else
+install -Dm755 yggstack-linux-amd64 %{buildroot}%{_bindir}/yggstack
+%endif
 
 mkdir -p %{buildroot}%{_datadir}/animecix/assets
 cp -r assets/* %{buildroot}%{_datadir}/animecix/assets/
@@ -108,6 +115,11 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Sat Dec 05 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.6-1
+- AnimeciX 1.4.6 COPR paketi
+- Birlikte Izle, HTTP sikistirma ve hizli bolum listeleri
+- Yggdrasil yardimcisi prep asamasinda indirilir
+
 * Tue Nov 17 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.0-1
 - AnimeciX 1.4.0 COPR paketi
 - Gomulu libmpv oynatici varsayilan; harici mpv secenegi

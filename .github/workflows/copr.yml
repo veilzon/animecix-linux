@@ -11,6 +11,10 @@ on:
         description: "AnimeciX tag (boşsa son release)"
         required: false
         default: ""
+      source_ref:
+        description: "Kaynak git ref (boşsa tag; örn. main)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -42,14 +46,17 @@ jobs:
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
           TAG: ${{ steps.tag.outputs.tag }}
+          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
+          REF="${SOURCE_REF:-$TAG}"
+          echo "COPR ref: $REF"
           install -d -m700 ~/.config
           printf '%s' "$COPR_CONFIG" > ~/.config/copr
           chmod 600 ~/.config/copr
           copr-cli buildscm veilzon/animecix \
             --clone-url https://github.com/veilzon/animecix-linux.git \
-            --commit "$TAG" \
+            --commit "$REF" \
             --subdir packaging/rpm \
             --spec animecix.spec \
             --type git \
