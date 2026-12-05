@@ -1,4 +1,4 @@
-# Changelog — yayınlanmamış
+# Changelog — v1.4.6 (güncel sürüm notları)
 
 - **Birlikte İzle:** Gömülü oynatıcıda en fazla 4 kişilik senkron odalar.
   Host oynatmayı yönetir; misafirlerde oynat/duraklat, seek ve bölüm
@@ -8,8 +8,18 @@
   yalnızca senkron, sohbet ve `V` ile bas-konuş ses taşınır.
 - **Oda sohbeti ve ses:** Oyuncu üst barından açılan sohbet; 16 kHz mono PCM
   bas-konuş. Hesap veya ödeme gerekmez.
+- **Uygulama seviyesinde oda:** Oda lobisi oynatıcı kapansa da açık kalır;
+  yeni misafirler son sohbeti ve host'un o anki içeriğini görür.
+- **Performans:** API yanıtları artık sıkıştırılıyor; bölüm listeleri ve ana
+  sayfa çok daha az veri indiriyor. Uzun serilerde bölüm listesi açılışı
+  belirgin şekilde hızlandı.
+- **Dayanıklılık:** Boş veya hatalı bölüm listesinde gereksiz film sayfası
+  taraması yapılmıyor; tekrarlanan ağ istekleri ve eski yanıtların sayfayı
+  ezmesi engellendi.
+- **İndirmeler:** aria2 daemon'ının eşzamanlı indirmelerde erken kapanmasına
+  yol açan yarış düzeltildi.
 
-# Changelog — v1.4.5 (güncel sürüm notları)
+# Changelog — v1.4.5
 
 - **Yedekleme:** Ayarlar → Veri Yönetimi'nden ayarlar, izleme verileri ve
   yayın takibi tek JSON dosyasına dışa aktarılabilir. Gizli alanlar ve cihaza

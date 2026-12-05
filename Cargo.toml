@@ -1,6 +1,6 @@
 [package]
 name = "animecix"
-version = "1.4.5"
+version = "1.4.6"
 edition = "2021"
 description = "Türkçe anime izleme uygulaması (GTK4/libadwaita + mpv)"
 homepage = "https://github.com/veilzon/animecix-linux"
@@ -15,8 +15,8 @@ gdk-pixbuf = "0.19"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "stream", "rustls-tls"] }
-wreq = "=6.0.0-rc.31"
-wreq-util = "=3.0.0-rc.14"
+wreq = { version = "=6.0.0-rc.31", features = ["gzip", "brotli", "deflate", "zstd"] }
+wreq-util = { version = "=3.0.0-rc.14", features = ["emulation-compression"] }
 tokio = { version = "1", features = ["rt", "net", "time"] }
 libc = "0.2.189"
 hmac = "0.12"

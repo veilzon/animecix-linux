@@ -361,9 +361,14 @@ pub fn start_download_aria(
                 return;
             }
         }
+        // ACTIVE'i daemon açılmadan önce artır: eski bir indirme bitip
+        // daemonu kapatmadan yeni indirme onu yeniden kullanabilsin.
+        ACTIVE.fetch_add(1, Ordering::SeqCst);
         let (port, secret) = match ensure_daemon() {
             Ok(p) => p,
             Err(e) => {
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
+                maybe_shutdown();
                 let _ = tx.send(DownloadEvent::Error(format!("aria2: {e}")));
                 return;
             }
@@ -388,11 +393,12 @@ pub fn start_download_aria(
         ) {
             Ok(g) => g,
             Err(e) => {
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
+                maybe_shutdown();
                 let _ = tx.send(DownloadEvent::Error(format!("aria2 kuyruk: {e}")));
                 return;
             }
         };
-        ACTIVE.fetch_add(1, Ordering::SeqCst);
         // Kısmi dosya varsa ilerlemeyi hemen yansıt.
         let have0 = std::fs::metadata(&dest_final).map(|m| m.len()).unwrap_or(0);
         if have0 > 0 {

@@ -120,7 +120,7 @@ pub enum Msg {
     Calendar(Result<Vec<api::CalendarDay>, String>),
     FollowEpisodes(Result<Vec<crate::follow_store::CalendarRow>, String>),
     Discover(Result<(Vec<Title>, usize, u32), String>),
-    Eps(Title, Result<Vec<Episode>, String>),
+    Eps(u64, Title, Result<Vec<Episode>, String>),
     Play(Title, Episode, Result<PlaySources, String>),
     PlayLocal {
         title: Title,
@@ -207,6 +207,8 @@ pub struct App {
     pub opening_op_id: Rc<RefCell<Option<String>>>,
     pub opening_op_shown_at: Rc<RefCell<Option<std::time::Instant>>>,
     pub play_gen: Arc<std::sync::atomic::AtomicU64>,
+    /// Bölüm listesi açma nesli: geç gelen yanıt yeni sayfayı ezmesin.
+    pub ep_open_gen: Rc<Cell<u64>>,
     /// Son başlatılan mpv sürecinin PID'i (0 = yok). Yeni oynatmada eskisi
     /// sonlandırılır; süreçler üst üste birikmez.
     pub current_mpv_pid: Arc<std::sync::atomic::AtomicU64>,
@@ -581,11 +583,10 @@ impl App {
         let init_progress = init_state.progress;
 
         {
+            // Yalnızca TLS/CF ısıtması: ana sayfa verisini `fetch_home`
+            // çekiyor; burada ikinci kez istemek soğuk açılışı yavaşlatıyordu.
             let cl = client.clone();
-            std::thread::spawn(move || {
-                cl.warmup();
-                let _ = cl.home_lists();
-            });
+            std::thread::spawn(move || cl.warmup());
         }
         let welcome_seen = init_state.welcome_seen;
 
@@ -693,6 +694,7 @@ impl App {
             opening_op_id: Rc::new(RefCell::new(None)),
             opening_op_shown_at: Rc::new(RefCell::new(None)),
             play_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            ep_open_gen: Rc::new(Cell::new(0)),
             current_mpv_pid: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             player: Rc::new(RefCell::new(None)),
             room: Rc::new(RefCell::new(room::RoomService::default())),
@@ -1041,6 +1043,7 @@ impl App {
             opening_op_id: self.opening_op_id.clone(),
             opening_op_shown_at: self.opening_op_shown_at.clone(),
             play_gen: self.play_gen.clone(),
+            ep_open_gen: self.ep_open_gen.clone(),
             current_mpv_pid: self.current_mpv_pid.clone(),
             player: self.player.clone(),
             room: self.room.clone(),
@@ -3665,6 +3668,24 @@ impl App {
         F: FnOnce(Arc<Client>) -> R + Send + 'static,
         R: FnOnce() -> Msg + Send + 'static,
     {
+        self.spawn_inner(f, true);
+    }
+
+    /// `busy` göstergesini kendisi kapatmayan sürüm; nesil kontrolü
+    /// yapan çağrılar (bölüm listesi) yükleme durumunu kendi yönetir.
+    fn spawn_quiet<F, R>(&self, f: F)
+    where
+        F: FnOnce(Arc<Client>) -> R + Send + 'static,
+        R: FnOnce() -> Msg + Send + 'static,
+    {
+        self.spawn_inner(f, false);
+    }
+
+    fn spawn_inner<F, R>(&self, f: F, finish_busy: bool)
+    where
+        F: FnOnce(Arc<Client>) -> R + Send + 'static,
+        R: FnOnce() -> Msg + Send + 'static,
+    {
         let c = self.client.clone();
         let (tx, rx) = std::sync::mpsc::channel::<Msg>();
         std::thread::spawn(move || {
@@ -3674,7 +3695,9 @@ impl App {
         let this = self.clone_ref();
         glib::idle_add_local(move || match rx.try_recv() {
             Ok(msg) => {
-                this.busy(false);
+                if finish_busy {
+                    this.busy(false);
+                }
                 this.handle_msg(msg);
                 glib::ControlFlow::Break
             }
@@ -3759,10 +3782,16 @@ impl App {
                 }
                 Err(e) => self.show_error(&e),
             },
-            Msg::Eps(title, res) => match res {
-                Ok(eps) => self.show_title_eps(title, eps),
-                Err(e) => self.show_error(&e),
-            },
+            Msg::Eps(gen, title, res) => {
+                if gen != self.ep_open_gen.get() {
+                    return;
+                }
+                self.busy(false);
+                match res {
+                    Ok(eps) => self.show_title_eps(title, eps),
+                    Err(e) => self.show_error(&e),
+                }
+            }
             Msg::Play(title, ep, res) => match res {
                 Ok(src) => self.play_candidates(
                     &title,
@@ -4455,10 +4484,31 @@ impl App {
     /// Takvimden açılan birleşik kayıt: tutulan başlıkta bölüm listesi boşsa
     /// grubun diğer kimliklerini sırayla dener (kopya kayıt fallback'i).
     pub fn open_episodes_alt(&self, title: Title, alt_ids: Vec<u64>) {
+        let gen = self.ep_open_gen.get().wrapping_add(1);
+        self.ep_open_gen.set(gen);
         self.busy(true);
-        self.spawn(move |c| {
-            let mut enriched = c.enrich_title(&title);
-            let mut res = c.episodes(&enriched);
+        self.spawn_quiet(move |c| {
+            // Yalnızca güvenilir sezon sayısı varsa paralel başlat: aksi
+            // halde `episodes` kaç sezon çekeceğini bilemez.
+            let raw_seasons = title.season_count.unwrap_or(0);
+            let parallel = raw_seasons > 0 || title.is_movie();
+            let (mut enriched, mut res) = if parallel {
+                let (enriched, mut res) = std::thread::scope(|scope| {
+                    let enrich = scope.spawn(|| c.enrich_title(&title));
+                    let eps = scope.spawn(|| c.episodes(&title));
+                    (enrich.join().unwrap(), eps.join().unwrap())
+                });
+                // Zenginleştirme daha fazla sezon bulduysa eksikleri tamamla:
+                // ilk istek çoğu zaman önbellekten döner, yalnız yenisi gider.
+                if enriched.season_count.unwrap_or(0) > raw_seasons {
+                    res = c.episodes(&enriched);
+                }
+                (enriched, res)
+            } else {
+                let enriched = c.enrich_title(&title);
+                let res = c.episodes(&enriched);
+                (enriched, res)
+            };
             let primary_empty = matches!(res.as_ref(), Ok(eps) if eps.is_empty());
             if primary_empty {
                 for alt in &alt_ids {
@@ -4474,7 +4524,7 @@ impl App {
                     }
                 }
             }
-            move || Msg::Eps(enriched.clone(), res)
+            move || Msg::Eps(gen, enriched.clone(), res)
         });
     }
 
@@ -5283,6 +5333,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match v {
+        "1.4.6" => Some((
+            "Yenilikler (v1.4.6)",
+            vec![
+                "Birlikte İzle: En fazla 4 kişilik odalar, Yggdrasil üzerinden NAT arkasından bağlantı, oda sohbeti ve V ile bas-konuş ses.",
+                "Oda uygulama seviyesinde: Oynatıcı kapansa da sohbet ve oda açık kalır; yeni misafirler son sohbeti ve host'un içeriğini görür.",
+                "Performans: API yanıtları sıkıştırılıyor; bölüm listeleri ve ana sayfa belirgin şekilde daha hızlı açılıyor.",
+                "Dayanıklılık: Boş/hatalı bölüm listesinde gereksiz film taraması ve tekrarlanan ağ istekleri engellendi.",
+            ],
+        )),
         "1.4.5" => Some((
             "Yenilikler (v1.4.5)",
             vec![

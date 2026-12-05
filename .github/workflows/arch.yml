@@ -1,49 +1,153 @@
-name: Arch paketi (test)
+name: Arch paketi
 
-# Yalnızca elle tetiklenir. Birlikte İzle test derlemesini Arch'ın
-# sistem libmpv/Mesa/ALSA yığınına karşı derler ve test release'ine ekler.
+# Resmî sürüm yayınlandığında (veya elle) release tag'inden native Arch
+# paketi üretip aynı GitHub release'ine ekler. Paket, tag'in kendi
+# kaynağından derlenir; commit/hash bakımı gerekmez.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Sürüm etiketi (örn. v1.4.6)"
+        required: true
+        default: "v1.4.6"
 
 permissions:
   contents: write
 
 jobs:
   arch:
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-24.04
     container:
       image: archlinux:latest
       options: --user root
     timeout-minutes: 90
     steps:
+      - name: Etiketi çöz
+        id: tag
+        run: |
+          TAG="${{ inputs.tag }}"
+          [ -z "$TAG" ] && TAG="${{ github.event.release.tag_name }}"
+          [ -z "$TAG" ] && TAG="${{ github.ref_name }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Sürüm: $TAG"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
       - name: Bağımlılıklar
         run: |
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed \
             base-devel git rust cargo cmake clang perl nasm zlib pkgconf \
-            gtk4 libadwaita mpv alsa-lib aria2 github-cli
+            gtk4 libadwaita mpv alsa-lib aria2 github-cli sudo curl \
+            desktop-file-utils
           useradd -m builder
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: makepkg
+      - name: Native paket üret
         run: |
+          VER=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
+          echo "VER=$VER" >> "$GITHUB_ENV"
           chown -R builder:builder "$GITHUB_WORKSPACE"
-          cd packaging/arch
-          sudo -u builder makepkg --noconfirm --cleanbuild
+          mkdir -p /tmp/archpkg
+          chown builder:builder /tmp/archpkg
+          cat > /tmp/archpkg/PKGBUILD <<'PKGBUILD'
+          pkgname=animecix
+          pkgver=@VER@
+          pkgrel=1
+          pkgdesc="Türkçe anime izleme uygulaması (GTK4/libadwaita + mpv)"
+          arch=('x86_64')
+          url="https://github.com/veilzon/animecix-linux"
+          license=('MIT')
+          depends=('gtk4' 'libadwaita' 'mpv' 'aria2' 'alsa-lib')
+          options=('!lto' '!debug')
+          install=animecix.install
+          source=()
+          sha256sums=()
+
+          build() {
+            cd "@SRC@"
+            cargo build --release --locked
+            bash packaging/fetch-yggstack.sh
+          }
+
+          package() {
+            cd "@SRC@"
+            install -Dm755 target/release/animecix "$pkgdir/usr/bin/animecix"
+            install -Dm755 target/release/animecix-calendar "$pkgdir/usr/bin/animecix-calendar"
+            install -Dm755 target/release/yggstack "$pkgdir/usr/bin/yggstack"
+            install -Dm644 packaging/flatpak/io.github.veilzon.AnimeciX.metainfo.xml \
+              "$pkgdir/usr/share/metainfo/io.github.veilzon.AnimeciX.metainfo.xml"
+
+            install -d "$pkgdir/usr/share/applications"
+            cat > "$pkgdir/usr/share/applications/tr.com.animecix.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=AnimeciX
+          GenericName=Anime İzleme Uygulaması
+          Comment=Türkçe anime izleme istemcisi (mpv tabanlı)
+          Exec=animecix
+          Icon=tr.com.animecix
+          Terminal=false
+          Categories=AudioVideo;Video;GTK;
+          StartupWMClass=tr.com.animecix
+          Keywords=anime;video;player;izle;
+          EOF
+
+            for s in 64 128 256 512; do
+              install -Dm644 "assets/icon-$s.png" \
+                "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/tr.com.animecix.png"
+            done
+
+            install -Dm644 assets/ATTRIBUTION-Adwaita.md \
+              "$pkgdir/usr/share/animecix/ATTRIBUTION-Adwaita.md"
+            if [ -f assets/ATTRIBUTION-yggstack.md ]; then
+              install -Dm644 assets/ATTRIBUTION-yggstack.md \
+                "$pkgdir/usr/share/animecix/ATTRIBUTION-yggstack.md"
+            fi
+            mkdir -p "$pkgdir/usr/share/animecix/assets"
+            cp -r assets/upscale "$pkgdir/usr/share/animecix/assets/"
+            cp -r assets/hicolor "$pkgdir/usr/share/animecix/assets/"
+            cp -r assets/changelog "$pkgdir/usr/share/animecix/assets/"
+            install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+          }
+          PKGBUILD
+          sed -i "s|@VER@|$VER|g; s|@SRC@|$GITHUB_WORKSPACE|g" /tmp/archpkg/PKGBUILD
+          cp packaging/arch/animecix.install /tmp/archpkg/
+          chown -R builder:builder /tmp/archpkg
+          cd /tmp/archpkg
+          sudo -H -u builder makepkg --noconfirm --cleanbuild
           ls -lh ./*.pkg.tar.zst
+          mkdir -p "$GITHUB_WORKSPACE/arch-out"
+          cp /tmp/archpkg/*.pkg.tar.zst "$GITHUB_WORKSPACE/arch-out/"
+
+      - name: Paket smoke test
+        run: |
+          pacman -U --noconfirm /tmp/archpkg/*.pkg.tar.zst
+          test -x /usr/bin/animecix
+          test -x /usr/bin/animecix-calendar
+          test -x /usr/bin/yggstack
+          animecix-calendar --check
+          yggstack --version
+          desktop-file-validate /usr/share/applications/tr.com.animecix.desktop
+          if ldd /usr/bin/animecix-calendar | grep -Eq 'libgtk|libadwaita'; then
+            echo "animecix-calendar GTK'a bağlı"; exit 1
+          fi
 
       - name: Artifact
         uses: actions/upload-artifact@v4
         with:
           name: animecix-arch
-          path: packaging/arch/*.pkg.tar.zst
+          path: arch-out/*.pkg.tar.zst
 
-      - name: Test release'e ekle
+      - name: Release'e ekle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload watchparty-test-20261123 \
-            packaging/arch/*.pkg.tar.zst \
+          gh release upload "$TAG" arch-out/*.pkg.tar.zst \
             -R "$GITHUB_REPOSITORY" --clobber

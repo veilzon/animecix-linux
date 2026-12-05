@@ -9,6 +9,10 @@ pub(crate) const BASE: &str = "https://animecix.tv";
 const TAU: &str = "https://tau-video.xyz";
 const API_TTL_SECS: u64 = 3 * 3600;
 const IMG_TTL_SECS: u64 = 7 * 24 * 3600;
+/// Film videoları taramasının üst sınırı (sayfa başı ~15 video).
+const MOVIE_VIDEO_MAX_ITEMS: usize = 600;
+/// Seri bölüm listesi boş dönerse denenen sınırlı film yedeği (2 sayfa).
+const SERIES_MOVIE_FALLBACK_ITEMS: usize = 30;
 
 const MAX_JSON_CACHE_ENTRIES: usize = 24;
 
@@ -45,6 +49,11 @@ pub struct Client {
     /// görsel indirmelerinin arkasında beklemesin.
     img_http: crate::http::Http,
     cache: std::sync::Mutex<HashMap<String, (u64, serde_json::Value)>>,
+    /// Aynı başlık için tekrar ağ araması yapmamak üzere oturum içi önbellek.
+    enriched_titles: std::sync::Mutex<HashMap<u64, Title>>,
+    /// Aynı cache anahtarı için eşzamanlı ağ isteklerini tekilleştirir.
+    inflight: std::sync::Mutex<HashSet<String>>,
+    inflight_cv: std::sync::Condvar,
     /// Kapak kalitesinin bellek kopyası (covers hot-path disk okumasın diye).
     /// save_settings + Client::new ile ayarlarla eşlenir.
     cover_quality_mem: std::sync::Mutex<String>,
@@ -61,6 +70,21 @@ pub struct Client {
     pub(crate) session: std::sync::Mutex<crate::auth::Session>,
     /// Bu açılışta kapak wipe'ı yapıldı mı (popup kararı).
     pub covers_wiped_this_boot: bool,
+}
+
+/// Aynı cache anahtarını yükleyen lider bitince bekleyenleri uyandırır.
+struct InflightGuard<'a> {
+    client: &'a Client,
+    key: String,
+}
+
+impl Drop for InflightGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.client.inflight.lock() {
+            set.remove(&self.key);
+        }
+        self.client.inflight_cv.notify_all();
+    }
 }
 
 /// Kapak wipe bayrak dosyası (cache kökünde). Eski proses yazar,
@@ -376,6 +400,55 @@ impl Title {
         .collect();
         parts.join("  •  ")
     }
+}
+
+/// `base` başlığının dolu alanlarını korur, boş alanları `extra`'dan tamamlar.
+/// Zenginleştirme önbelleği ve arama sonuçları için kullanılır.
+fn merge_missing_title(base: &Title, extra: &Title) -> Title {
+    let mut out = base.clone();
+    if out.name.is_empty() {
+        out.name = extra.name.clone();
+    }
+    if out.year.is_none() {
+        out.year = extra.year;
+    }
+    if out.title_type.is_none() {
+        out.title_type = extra.title_type.clone();
+    }
+    if out.poster.is_none() {
+        out.poster = extra.poster.clone();
+    }
+    if out.backdrop.is_none() {
+        out.backdrop = extra.backdrop.clone();
+    }
+    if out.description.is_none() {
+        out.description = extra.description.clone();
+    }
+    // Bilinen en yüksek sezon sayısını koru: eski kayıttaki eksik sayı
+    // yüzünden sonraki sezonlar atlanmasın.
+    if extra.season_count.unwrap_or(0) > out.season_count.unwrap_or(0) {
+        out.season_count = extra.season_count;
+    }
+    if !out.genres.as_ref().is_some_and(|g| !g.is_empty()) {
+        out.genres = extra.genres.clone();
+    }
+    if !out.runtime.is_some_and(|r| r > 0) {
+        out.runtime = extra.runtime;
+    }
+    if out.episode_count.is_none_or(|e| e <= 0) {
+        out.episode_count = extra.episode_count;
+    }
+    if !out
+        .release_date
+        .as_ref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        out.release_date = extra.release_date.clone();
+    }
+    if out.rating.is_none() {
+        out.rating = extra.rating;
+    }
+    out
 }
 
 #[derive(Clone, Debug)]
@@ -736,6 +809,31 @@ pub(crate) fn dedup_episodes(mut eps: Vec<Episode>) -> Vec<Episode> {
         }
     }
     out
+}
+
+/// Sezon isteklerini birleştirir; başarılı istek sayısını ve ilk hatayı
+/// korur. Böylece "hiç istek başarılı olmadı" ile "başarılı ama boş"
+/// durumu ayırt edilebilir.
+fn merge_season_results(
+    results: Vec<Result<Vec<Episode>, String>>,
+) -> (Vec<Episode>, usize, Option<String>) {
+    let mut all = Vec::new();
+    let mut ok_count = 0usize;
+    let mut first_err = None;
+    for res in results {
+        match res {
+            Ok(eps) => {
+                ok_count += 1;
+                all.extend(eps);
+            }
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+    }
+    (dedup_episodes(all), ok_count, first_err)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1548,6 +1646,9 @@ impl Client {
             http,
             img_http,
             cache: std::sync::Mutex::new(HashMap::new()),
+            enriched_titles: std::sync::Mutex::new(HashMap::new()),
+            inflight: std::sync::Mutex::new(HashSet::new()),
+            inflight_cv: std::sync::Condvar::new(),
             cache_dir,
             translators: std::sync::Mutex::new(HashMap::new()),
             skip_plans: std::sync::Mutex::new(HashMap::new()),
@@ -1718,6 +1819,23 @@ impl Client {
         std::fs::write(&path, body).ok();
     }
 
+    fn try_begin_inflight(&self, key: &str) -> bool {
+        let mut set = self.inflight.lock().unwrap();
+        if set.contains(key) {
+            false
+        } else {
+            set.insert(key.to_string());
+            true
+        }
+    }
+
+    fn wait_inflight(&self, key: &str) {
+        let mut set = self.inflight.lock().unwrap();
+        while set.contains(key) {
+            set = self.inflight_cv.wait(set).unwrap();
+        }
+    }
+
     fn cache_get(
         &self,
         key: &str,
@@ -1737,6 +1855,17 @@ impl Client {
                 }
             }
         }
+
+        // Aynı anahtar zaten yükleniyorsa ikinci ağ isteği açma; lider
+        // bitince bellek/disk önbelleğinden tekrar dene.
+        if !self.try_begin_inflight(key) {
+            self.wait_inflight(key);
+            return self.cache_get(key, ttl, loader);
+        }
+        let _inflight = InflightGuard {
+            client: self,
+            key: key.to_string(),
+        };
 
         if let Some((t, v)) = self.disk_api_load(key) {
             if now.saturating_sub(t) < ttl {
@@ -2030,28 +2159,55 @@ impl Client {
         if has_genres && has_runtime && has_release {
             return t.clone();
         }
-        if let Ok(cats) = self.home_lists() {
-            for cat in &cats {
-                for it in &cat.items {
-                    if it.id == t.id {
-                        return it.clone();
+
+        // Oturum içi negatif/pozitif sonuç: aynı başlık her açılışta
+        // yeniden arama yapmasın. Gelen başlığın yeni alanları korunur.
+        let cached = self
+            .enriched_titles
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&t.id).cloned());
+        if let Some(cached) = cached {
+            return merge_missing_title(t, &cached);
+        }
+
+        let found = (|| {
+            if let Ok(cats) = self.home_lists() {
+                for cat in &cats {
+                    for it in &cat.items {
+                        if it.id == t.id {
+                            return Some(it.clone());
+                        }
                     }
                 }
             }
-        }
-        if let Ok(results) = self.search(&t.id.to_string()) {
-            if let Some(src) = results.into_iter().find(|x| x.id == t.id) {
-                return src;
-            }
-        }
-        if !t.name.is_empty() {
-            if let Ok(results) = self.search(&t.name) {
+            if let Ok(results) = self.search(&t.id.to_string()) {
                 if let Some(src) = results.into_iter().find(|x| x.id == t.id) {
-                    return src;
+                    return Some(src);
                 }
             }
+            if !t.name.is_empty() {
+                if let Ok(results) = self.search(&t.name) {
+                    if let Some(src) = results.into_iter().find(|x| x.id == t.id) {
+                        return Some(src);
+                    }
+                }
+            }
+            None
+        })();
+
+        match found {
+            Some(src) => {
+                let out = merge_missing_title(t, &src);
+                // Yalnızca bulunan sonucu sakla: geçici ağ hatası oturum
+                // boyunca negatif önbelleğe dönüşmesin.
+                if let Ok(mut map) = self.enriched_titles.lock() {
+                    map.insert(t.id, out.clone());
+                }
+                out
+            }
+            None => t.clone(),
         }
-        t.clone()
     }
 
     pub fn episodes(&self, t: &Title) -> Result<Vec<Episode>, String> {
@@ -2104,14 +2260,15 @@ impl Client {
             handles.into_iter().map(|h| h.join().unwrap()).collect()
         });
 
-        let mut all: Vec<Episode> = Vec::new();
-        for eps in results.into_iter().flatten() {
-            all.extend(eps);
-        }
-        let all = dedup_episodes(all);
+        let (all, ok_count, first_err) = merge_season_results(results);
 
         if all.is_empty() {
-            return self.movie_episodes(t.id);
+            if ok_count == 0 {
+                return Err(first_err.unwrap_or_else(|| "Bölüm listesi alınamadı".to_string()));
+            }
+            // Seride bölüm yok ama film kaydı olabilir: tüm /secure/videos
+            // sayfalarını taramak yerine sınırlı bir yedek dene.
+            return self.movie_episodes_limited(t.id, SERIES_MOVIE_FALLBACK_ITEMS);
         }
         Ok(all)
     }
@@ -2149,7 +2306,15 @@ impl Client {
     }
 
     fn movie_videos(&self, title_id: u64) -> Result<serde_json::Value, String> {
-        let key = format!("mvid:{title_id}");
+        self.movie_videos_limited(title_id, MOVIE_VIDEO_MAX_ITEMS)
+    }
+
+    fn movie_videos_limited(
+        &self,
+        title_id: u64,
+        max_items: usize,
+    ) -> Result<serde_json::Value, String> {
+        let key = format!("mvid:{title_id}:{max_items}");
         self.cache_get(&key, 6 * 3600, |http| {
             let mut merged: Vec<serde_json::Value> = Vec::new();
             let mut page: u32 = 1;
@@ -2171,7 +2336,7 @@ impl Client {
                     merged.extend(data.clone());
                 }
                 let last = r["pagination"]["last_page"].as_u64().unwrap_or(1);
-                if page as u64 >= last || merged.len() > 600 {
+                if page as u64 >= last || merged.len() >= max_items {
                     break;
                 }
                 page += 1;
@@ -2181,7 +2346,15 @@ impl Client {
     }
 
     fn movie_episodes(&self, title_id: u64) -> Result<Vec<Episode>, String> {
-        let d = self.movie_videos(title_id)?;
+        self.movie_episodes_limited(title_id, MOVIE_VIDEO_MAX_ITEMS)
+    }
+
+    fn movie_episodes_limited(
+        &self,
+        title_id: u64,
+        max_items: usize,
+    ) -> Result<Vec<Episode>, String> {
+        let d = self.movie_videos_limited(title_id, max_items)?;
         let has_full = d["data"]
             .as_array()
             .map(|a| {
@@ -4378,6 +4551,72 @@ mod tests {
     }
 
     #[test]
+    fn season_merge_distinguishes_errors_from_empty() {
+        let all_failed: Vec<Result<Vec<Episode>, String>> =
+            vec![Err("ağ yok".into()), Err("ikinci hata".into())];
+        let (eps, ok, first_err) = merge_season_results(all_failed);
+        assert!(eps.is_empty());
+        assert_eq!(ok, 0);
+        assert_eq!(first_err.as_deref(), Some("ağ yok"));
+
+        let ok_but_empty: Vec<Result<Vec<Episode>, String>> = vec![Ok(Vec::new())];
+        let (eps, ok, first_err) = merge_season_results(ok_but_empty);
+        assert!(eps.is_empty());
+        assert_eq!(ok, 1);
+        assert!(first_err.is_none());
+    }
+
+    #[test]
+    fn season_merge_dedups_and_keeps_first_error() {
+        let results: Vec<Result<Vec<Episode>, String>> = vec![
+            Ok(vec![Episode {
+                season: 1,
+                episode: 1,
+                name: "1. Bölüm".into(),
+            }]),
+            Ok(vec![Episode {
+                season: 1,
+                episode: 1,
+                name: "Gerçek Ad".into(),
+            }]),
+            Err("kısmi hata".into()),
+        ];
+        let (eps, ok, first_err) = merge_season_results(results);
+        assert_eq!(ok, 2);
+        assert_eq!(first_err.as_deref(), Some("kısmi hata"));
+        assert_eq!(eps.len(), 1);
+        assert_eq!(eps[0].name, "Gerçek Ad");
+    }
+
+    #[test]
+    fn merge_missing_title_fills_only_gaps() {
+        let mut base = sample("anime", Some(2020), Some(0));
+        base.name = "X".into();
+        base.poster = Some("base-poster".into());
+        base.genres = Some(Vec::new());
+        let mut extra = sample("anime", Some(2021), Some(3));
+        extra.name = "Y".into();
+        extra.poster = Some("extra-poster".into());
+        extra.genres = Some(vec!["Dram".into()]);
+        extra.runtime = Some(24);
+        extra.release_date = Some("2020-01-01".into());
+
+        let out = merge_missing_title(&base, &extra);
+        assert_eq!(out.name, "X");
+        assert_eq!(out.poster.as_deref(), Some("base-poster"));
+        assert_eq!(out.year, Some(2020));
+        assert_eq!(out.season_count, Some(3));
+        assert_eq!(out.genres, Some(vec!["Dram".to_string()]));
+        assert_eq!(out.runtime, Some(24));
+        assert_eq!(out.release_date.as_deref(), Some("2020-01-01"));
+
+        // Eski kayıttaki daha küçük sezon sayısı daha fazlasını ezmesin.
+        base.season_count = Some(2);
+        let out = merge_missing_title(&base, &extra);
+        assert_eq!(out.season_count, Some(3));
+    }
+
+    #[test]
     fn warmup_is_safe_offline() {
         let c = Client::new();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -4401,6 +4640,64 @@ mod tests {
             })
             .unwrap();
         assert_eq!(v1, v2);
+    }
+
+    #[test]
+    fn cache_get_single_flight_avoids_duplicate_load() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Barrier;
+
+        let c = std::sync::Arc::new(Client::new());
+        let key = format!(
+            "test:singleflight:{}:{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let calls = Arc::new(AtomicUsize::new(0));
+        let start = Arc::new(Barrier::new(2));
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                let c = c.clone();
+                let key = key.clone();
+                let calls = calls.clone();
+                let start = start.clone();
+                scope.spawn(move || {
+                    start.wait();
+                    let v = c
+                        .cache_get(&key, 60, |_| {
+                            calls.fetch_add(1, Ordering::SeqCst);
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                            Ok(serde_json::json!({"ok": true}))
+                        })
+                        .expect("cache_get");
+                    assert_eq!(v["ok"], true);
+                });
+            }
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    #[ignore = "canlı ağ erişimi gerektirir"]
+    fn live_homepage_json_is_decompressed() {
+        let c = Client::new();
+        let key = format!("test:live:{}:{}", std::process::id(), now_secs());
+        let v = c
+            .cache_get(&key, 0, |http| {
+                http.get(format!("{BASE}/secure/homepage/lists-guests"))
+                    .header("Accept", "application/json")
+                    .send()
+                    .map_err(|e| e.to_string())?
+                    .error_for_status()
+                    .map_err(|e| e.to_string())?
+                    .json()
+                    .map_err(|e| e.to_string())
+            })
+            .expect("canlı JSON ayrıştırılmalı");
+        assert!(v["lists"].as_array().is_some_and(|a| !a.is_empty()));
     }
 
     #[test]
