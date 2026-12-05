@@ -5,6 +5,8 @@ Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
 URL:            https://github.com/veilzon/animecix-linux
 Source0:        https://github.com/veilzon/animecix-linux/archive/refs/tags/v%{version}.tar.gz
+# yggstack prebuilt binary has no ELF build-id; skip debuginfo generation.
+%global debug_package %{nil}
 
 BuildRequires:  cargo
 BuildRequires:  curl
