@@ -1,0 +1,56 @@
+name: COPR build
+
+# Yeni AnimeciX release'i yayınlandığında Fedora COPR'daki SCM paketini
+# aynı tag'den otomatik derler.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "AnimeciX tag (boşsa son release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  copr:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:40
+      options: --user root
+    timeout-minutes: 90
+    steps:
+      - name: Etiketi çöz
+        id: tag
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          [ -z "$TAG" ] && TAG="${{ github.event.release.tag_name }}"
+          [ -z "$TAG" ] && TAG=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            https://github.com/veilzon/animecix-linux/releases/latest | sed 's#.*/tag/##')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Sürüm: $TAG"
+
+      - name: COPR aracını kur
+        run: dnf install -y copr-cli git
+
+      - name: COPR SCM build
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.config
+          printf '%s' "$COPR_CONFIG" > ~/.config/copr
+          chmod 600 ~/.config/copr
+          copr-cli buildscm veilzon/animecix \
+            --clone-url https://github.com/veilzon/animecix-linux.git \
+            --commit "$TAG" \
+            --subdir packaging/rpm \
+            --spec animecix.spec \
+            --type git \
+            --method rpkg
