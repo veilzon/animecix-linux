@@ -99,6 +99,8 @@ fn main() {
         if a == "--goto" {
             let _ = it.next(); // değeri atla
         } else if a.starts_with("--goto=") {
+        } else if a.starts_with(crate::discord_rpc::LAUNCH_URI_PREFIX) {
+            crate::discord_rpc::remember_launch_uri(a.clone());
         } else {
             filtered.push(a.clone());
         }

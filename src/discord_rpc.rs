@@ -37,6 +37,19 @@ impl Default for DiscordConfig {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivityButton {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivityParty {
+    pub id: String,
+    /// [mevcut kişi, maksimum kişi]
+    pub size: [u32; 2],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Activity {
     pub details: String,
     pub state: String,
@@ -46,6 +59,28 @@ pub struct Activity {
     pub large_text: Option<String>,
     pub small_image: Option<String>,
     pub small_text: Option<String>,
+    pub buttons: Vec<ActivityButton>,
+    pub party: Option<ActivityParty>,
+    pub join_secret: Option<String>,
+}
+
+/// AnimeciX uygulamasının indirme sayfası (RPC butonu).
+pub const DOWNLOAD_URL: &str = "https://github.com/veilzon/animecix-linux/releases/latest";
+/// Lobide kapak yokken kullanılan genel görsel.
+pub const DEFAULT_LOBBY_IMAGE: &str =
+    "https://raw.githubusercontent.com/veilzon/animecix-linux/main/assets/icon-512.png";
+/// Discord ActivityType: Watching.
+pub const ACTIVITY_TYPE_WATCHING: u32 = 3;
+/// SET_ACTIVITY yalnızca Playing/Listening/Watching/Competing kabul ediyor.
+pub const DISCORD_SCHEME: &str = "discord-1568654241290125382";
+pub const LAUNCH_URI_PREFIX: &str = "discord-1568654241290125382://";
+
+pub fn download_button() -> ActivityButton {
+    ActivityButton {
+        label: "AnimeciX Linux'u İndir".to_string(),
+        // Discord: 1-32 karakter label, 1-512 karakter URL.
+        url: DOWNLOAD_URL.to_string(),
+    }
 }
 
 impl Activity {
@@ -58,19 +93,56 @@ impl Activity {
         _pos: f64,
         _dur: f64,
         _paused: bool,
-        _poster: Option<&str>,
+        image: Option<&str>,
     ) -> Activity {
         Activity {
             details: truncate(details, 128),
             state: truncate(state, 128),
             start_ms: None,
             end_ms: None,
-            large_image: None,
+            large_image: rich_image(image),
             large_text: Some(truncate(details, 128)),
             small_image: None,
             small_text: None,
+            buttons: vec![download_button()],
+            party: None,
+            join_secret: None,
         }
     }
+
+    /// Oda lobisinde (oynatma yokken) gösterilecek aktivite.
+    pub fn lobby(count: u32) -> Activity {
+        Activity {
+            details: "Birlikte İzle odası".to_string(),
+            state: format!("{count}/4 kişi"),
+            start_ms: None,
+            end_ms: None,
+            large_image: Some(DEFAULT_LOBBY_IMAGE.to_string()),
+            large_text: Some("AnimeciX".to_string()),
+            small_image: None,
+            small_text: None,
+            buttons: vec![download_button()],
+            party: None,
+            join_secret: None,
+        }
+    }
+
+    pub fn with_room_presence(
+        mut self,
+        party: Option<ActivityParty>,
+        join_secret: Option<String>,
+    ) -> Self {
+        self.party = party;
+        self.join_secret = join_secret;
+        self
+    }
+}
+
+/// Discord media proxy'sinin çekebileceği public görsel URL'si.
+fn rich_image(url: Option<&str>) -> Option<String> {
+    url.map(str::trim)
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .map(|u| truncate(u, 512))
 }
 
 /// Bir bölümün bitip bitmediği (saf): MPV `--keep-open=yes` ile açık kaldığı
@@ -79,25 +151,40 @@ pub fn playback_finished(pos: f64, dur: f64) -> bool {
     dur > 0.0 && pos >= 0.0 && pos / dur >= 0.995
 }
 
+/// Discord'dan uygulamaya gelen etkileşimli olaylar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DiscordEvent {
+    Ready { user_name: String },
+    JoinRequest { user_id: String, user_name: String },
+    Join { secret: String, user_name: String },
+    Error { message: String },
+}
+
 #[derive(Clone)]
 pub struct DiscordRpc {
     tx: Sender<Command>,
+    events: Arc<Mutex<Receiver<DiscordEvent>>>,
 }
 
 enum Command {
     Activity(Activity),
     Clear,
     Configure(DiscordConfig),
+    JoinResponse { user_id: String, accept: bool },
     Shutdown,
 }
 
 impl DiscordRpc {
     pub fn start(config: DiscordConfig) -> Self {
         let (tx, rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
         let _ = std::thread::Builder::new()
             .name("discord-rpc".into())
-            .spawn(move || run_worker(rx, config));
-        Self { tx }
+            .spawn(move || run_worker(rx, config, event_tx));
+        Self {
+            tx,
+            events: Arc::new(Mutex::new(event_rx)),
+        }
     }
 
     pub fn set_activity(&self, activity: Activity) {
@@ -112,9 +199,49 @@ impl DiscordRpc {
         let _ = self.tx.send(Command::Configure(config));
     }
 
+    /// Discord "Ask to Join" akışına yanıt verir.
+    pub fn respond_join(&self, user_id: &str, accept: bool) {
+        let _ = self.tx.send(Command::JoinResponse {
+            user_id: user_id.to_string(),
+            accept,
+        });
+    }
+
+    pub fn poll_events(&self) -> Vec<DiscordEvent> {
+        let Ok(rx) = self.events.lock() else {
+            return Vec::new();
+        };
+        rx.try_iter().collect()
+    }
+
     pub fn shutdown(&self) {
         let _ = self.tx.send(Command::Shutdown);
     }
+}
+
+static LAUNCH_URI: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn remember_launch_uri(uri: String) {
+    if let Ok(mut slot) = LAUNCH_URI.lock() {
+        *slot = Some(uri);
+    }
+}
+
+pub fn take_launch_uri() -> Option<String> {
+    LAUNCH_URI.lock().ok()?.take()
+}
+
+/// `discord-<app_id>://...?secret=...` içinden join secret çıkarır.
+pub fn secret_from_launch_uri(uri: &str) -> Option<String> {
+    let query = uri.split_once('?')?.1;
+    for pair in query.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            if key == "secret" && !value.is_empty() {
+                return Some(value.to_string());
+            }
+        }
+    }
+    None
 }
 
 /// Sistemde bulunan bir RPC soketi ve mümkünse ait olduğu istemci.
@@ -449,6 +576,8 @@ pub fn decode_frame(bytes: &[u8]) -> Option<(u32, Value)> {
 
 pub fn activity_payload(activity: &Activity) -> Value {
     let mut obj = json!({
+        "type": ACTIVITY_TYPE_WATCHING,
+        "status_display_type": 2,
         "details": activity.details.as_str(),
         "state": activity.state.as_str(),
         "instance": false,
@@ -456,9 +585,41 @@ pub fn activity_payload(activity: &Activity) -> Value {
     if let (Some(start), Some(end)) = (activity.start_ms, activity.end_ms) {
         obj["timestamps"] = json!({ "start": start, "end": end });
     }
+    if let Some(party) = &activity.party {
+        obj["party"] = json!({
+            "id": party.id.as_str(),
+            "size": [party.size[0], party.size[1]],
+        });
+    }
+    if let Some(secret) = &activity.join_secret {
+        obj["secrets"] = json!({ "join": secret.as_str() });
+        // Discord: "secrets cannot currently be sent with buttons" (5005).
+        // Native Ask to Join varken buton yerine indirme linkini metne/görsele bağla.
+        obj["details_url"] = json!(DOWNLOAD_URL);
+        obj["state_url"] = json!(DOWNLOAD_URL);
+    } else {
+        let buttons: Vec<Value> = activity
+            .buttons
+            .iter()
+            .take(2)
+            .filter(|b| !b.label.is_empty() && !b.url.is_empty())
+            .map(|b| {
+                json!({
+                    "label": truncate(&b.label, 32),
+                    "url": truncate(&b.url, 512),
+                })
+            })
+            .collect();
+        if !buttons.is_empty() {
+            obj["buttons"] = Value::Array(buttons);
+        }
+    }
     let mut assets = serde_json::Map::new();
     if let Some(v) = &activity.large_image {
         assets.insert("large_image".into(), json!(v));
+        if activity.join_secret.is_some() {
+            assets.insert("large_url".into(), json!(DOWNLOAD_URL));
+        }
     }
     if let Some(v) = &activity.large_text {
         assets.insert("large_text".into(), json!(v));
@@ -538,6 +699,26 @@ pub fn test_socket(path: &Path) -> Result<String, String> {
         .to_string())
 }
 
+fn nonce() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    )
+}
+
+fn display_name(user: &Value) -> String {
+    user["global_name"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| user["username"].as_str())
+        .unwrap_or("Discord kullanıcısı")
+        .to_string()
+}
+
 /// Tek bir Discord bağlantısı: yazma tarafı kilitli, okuma/PING/PONG ayrı
 /// thread'de. Böylece Discord'un yanıtları birikip soketi tıkamaz.
 struct Connection {
@@ -548,7 +729,7 @@ struct Connection {
 }
 
 impl Connection {
-    fn open(path: &Path) -> Option<Self> {
+    fn open(path: &Path, events: Sender<DiscordEvent>) -> Option<Self> {
         let mut stream = UnixStream::connect(path).ok()?;
         let _ = stream.set_read_timeout(Some(READY_TIMEOUT));
         let _ = stream.set_write_timeout(Some(READY_TIMEOUT));
@@ -557,6 +738,23 @@ impl Connection {
         if hello["evt"].as_str() != Some("READY") {
             return None;
         }
+        let user_name = display_name(&hello["data"]["user"]);
+        let _ = events.send(DiscordEvent::Ready {
+            user_name: user_name.clone(),
+        });
+
+        // Ask to Join akışı için olaylara abone ol.
+        for evt in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"] {
+            let payload = json!({
+                "cmd": "SUBSCRIBE",
+                "evt": evt,
+                "nonce": nonce(),
+            });
+            if write_frame(&mut stream, 1, &payload).is_err() {
+                return None;
+            }
+        }
+
         let _ = stream.set_read_timeout(None);
         let _ = stream.set_write_timeout(Some(READY_TIMEOUT));
         let read_stream = stream.try_clone().ok()?;
@@ -567,6 +765,8 @@ impl Connection {
             let write = write.clone();
             let closed = closed.clone();
             let stop = stop.clone();
+            let events = events.clone();
+            let user_name = user_name.clone();
             std::thread::Builder::new()
                 .name("discord-rpc-read".into())
                 .spawn(move || {
@@ -578,6 +778,36 @@ impl Connection {
                                     let _ = write_frame(&mut s, 4, &payload);
                                 }
                             }
+                            Some((1, payload)) => match payload["evt"].as_str() {
+                                Some("ACTIVITY_JOIN") => {
+                                    if let Some(secret) = payload["data"]["secret"].as_str() {
+                                        let _ = events.send(DiscordEvent::Join {
+                                            secret: secret.to_string(),
+                                            user_name: user_name.clone(),
+                                        });
+                                    }
+                                }
+                                Some("ACTIVITY_JOIN_REQUEST") => {
+                                    let user = &payload["data"]["user"];
+                                    let user_id = user["id"].as_str().unwrap_or_default();
+                                    if !user_id.is_empty() {
+                                        let _ = events.send(DiscordEvent::JoinRequest {
+                                            user_id: user_id.to_string(),
+                                            user_name: display_name(user),
+                                        });
+                                    }
+                                }
+                                Some("ERROR") => {
+                                    let message = payload["data"]["message"]
+                                        .as_str()
+                                        .or_else(|| payload["message"].as_str())
+                                        .unwrap_or("Discord RPC hatası");
+                                    let _ = events.send(DiscordEvent::Error {
+                                        message: message.to_string(),
+                                    });
+                                }
+                                _ => {}
+                            },
                             Some((2, _)) => break,
                             Some(_) => {}
                             None => break,
@@ -599,26 +829,14 @@ impl Connection {
         !self.closed.load(Ordering::Relaxed)
     }
 
-    fn send(&self, activity: Option<&Activity>) -> bool {
+    fn send_command(&self, cmd: &str, args: Value) -> bool {
         if !self.alive() {
             return false;
         }
-        let activity = activity.map(activity_payload).unwrap_or(Value::Null);
-        let nonce = format!(
-            "{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        );
         let payload = json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "pid": std::process::id(),
-                "activity": activity,
-            },
-            "nonce": nonce,
+            "cmd": cmd,
+            "args": args,
+            "nonce": nonce(),
         });
         let mut s = match self.write.lock() {
             Ok(s) => s,
@@ -630,6 +848,17 @@ impl Connection {
             self.closed.store(true, Ordering::Relaxed);
             false
         }
+    }
+
+    fn send(&self, activity: Option<&Activity>) -> bool {
+        let activity = activity.map(activity_payload).unwrap_or(Value::Null);
+        self.send_command(
+            "SET_ACTIVITY",
+            json!({
+                "pid": std::process::id(),
+                "activity": activity,
+            }),
+        )
     }
 }
 
@@ -645,9 +874,9 @@ impl Drop for Connection {
     }
 }
 
-fn connect(config: &DiscordConfig) -> Option<Connection> {
+fn connect(config: &DiscordConfig, events: &Sender<DiscordEvent>) -> Option<Connection> {
     for path in candidate_socket_paths(config) {
-        if let Some(conn) = Connection::open(&path) {
+        if let Some(conn) = Connection::open(&path, events.clone()) {
             return Some(conn);
         }
     }
@@ -683,7 +912,7 @@ fn try_send(
     }
 }
 
-fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig) {
+fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig, events: Sender<DiscordEvent>) {
     let mut conn: Option<Connection> = None;
     let mut pending: Option<Activity> = None;
     let mut last_activity: Option<Activity> = None;
@@ -699,7 +928,7 @@ fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig) {
             }
         }
         if conn.is_none() && config.enabled && Instant::now() >= next_retry {
-            conn = connect(&config);
+            conn = connect(&config, &events);
             sent_on_conn = false;
             if conn.is_none() {
                 next_retry = Instant::now() + RECONNECT_AFTER;
@@ -722,7 +951,7 @@ fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig) {
                     continue;
                 }
                 if conn.is_none() {
-                    conn = connect(&config);
+                    conn = connect(&config, &events);
                     sent_on_conn = false;
                     if conn.is_none() {
                         next_retry = Instant::now() + RECONNECT_AFTER;
@@ -740,6 +969,17 @@ fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig) {
                     }
                 }
                 sent_on_conn = false;
+                continue;
+            }
+            Ok(Command::JoinResponse { user_id, accept }) => {
+                if let Some(c) = conn.as_ref() {
+                    let cmd = if accept {
+                        "SEND_ACTIVITY_JOIN_INVITE"
+                    } else {
+                        "CLOSE_ACTIVITY_REQUEST"
+                    };
+                    let _ = c.send_command(cmd, json!({ "user_id": user_id }));
+                }
                 continue;
             }
             Ok(Command::Configure(new_config)) => {
@@ -768,7 +1008,7 @@ fn run_worker(rx: Receiver<Command>, mut config: DiscordConfig) {
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if conn.is_none() && config.enabled && Instant::now() >= next_retry {
-                    conn = connect(&config);
+                    conn = connect(&config, &events);
                     sent_on_conn = false;
                     if conn.is_none() {
                         next_retry = Instant::now() + RECONNECT_AFTER;
@@ -1012,6 +1252,9 @@ mod tests {
             large_text: Some("Frieren".into()),
             small_image: None,
             small_text: None,
+            buttons: vec![],
+            party: None,
+            join_secret: None,
         };
         let v = activity_payload(&a);
         assert_eq!(v["details"], "Frieren");
@@ -1019,6 +1262,89 @@ mod tests {
         assert_eq!(v["timestamps"]["start"], 1_700_000_000_000i64);
         assert_eq!(v["timestamps"]["end"], 1_700_001_440_000i64);
         assert_eq!(v["assets"]["large_text"], "Frieren");
+    }
+
+    #[test]
+    fn activity_payload_has_watching_type_buttons_party_and_join() {
+        let activity = Activity {
+            details: "Frieren".into(),
+            state: "S01B05".into(),
+            start_ms: None,
+            end_ms: None,
+            large_image: Some("https://image.tmdb.org/t/p/w780/backdrop.jpg".into()),
+            large_text: Some("Frieren".into()),
+            small_image: None,
+            small_text: None,
+            buttons: vec![download_button()],
+            party: Some(ActivityParty {
+                id: "room-42".into(),
+                size: [2, 4],
+            }),
+            join_secret: Some("secret-42".into()),
+        };
+        let payload = activity_payload(&activity);
+        assert_eq!(payload["type"], 3);
+        assert_eq!(payload["status_display_type"], 2);
+        assert_eq!(
+            payload["assets"]["large_image"],
+            "https://image.tmdb.org/t/p/w780/backdrop.jpg"
+        );
+        assert_eq!(payload["party"]["id"], "room-42");
+        assert_eq!(payload["party"]["size"][0], 2);
+        assert_eq!(payload["party"]["size"][1], 4);
+        assert_eq!(payload["secrets"]["join"], "secret-42");
+        // Discord secrets ile buttons'ı aynı anda kabul etmiyor (5005).
+        assert!(payload.get("buttons").is_none());
+        assert_eq!(payload["details_url"], DOWNLOAD_URL);
+        assert_eq!(payload["state_url"], DOWNLOAD_URL);
+        assert_eq!(payload["assets"]["large_url"], DOWNLOAD_URL);
+
+        let no_room = Activity {
+            join_secret: None,
+            party: None,
+            ..activity
+        };
+        let payload = activity_payload(&no_room);
+        assert_eq!(payload["buttons"][0]["label"], "AnimeciX Linux'u İndir");
+        assert_eq!(payload["buttons"][0]["url"], DOWNLOAD_URL);
+        assert!(payload.get("secrets").is_none());
+        assert!(payload.get("details_url").is_none());
+    }
+
+    #[test]
+    fn launch_uri_extracts_secret_query() {
+        assert_eq!(
+            secret_from_launch_uri("discord-1568654241290125382://join?foo=1&secret=abc_DEF-123")
+                .as_deref(),
+            Some("abc_DEF-123")
+        );
+        assert_eq!(
+            secret_from_launch_uri("discord-1568654241290125382://join"),
+            None
+        );
+    }
+
+    #[test]
+    fn playback_and_lobby_build_watching_activity_with_download_button() {
+        let playback = Activity::from_playback(
+            "Frieren",
+            "S01B05",
+            0.0,
+            0.0,
+            false,
+            Some("https://image.tmdb.org/t/p/w780/backdrop.jpg"),
+        );
+        assert_eq!(
+            playback.large_image.as_deref(),
+            Some("https://image.tmdb.org/t/p/w780/backdrop.jpg")
+        );
+        assert_eq!(playback.buttons, vec![download_button()]);
+
+        let lobby = Activity::lobby(2);
+        assert_eq!(lobby.details, "Birlikte İzle odası");
+        assert_eq!(lobby.state, "2/4 kişi");
+        assert_eq!(lobby.large_image.as_deref(), Some(DEFAULT_LOBBY_IMAGE));
+        assert_eq!(lobby.buttons, vec![download_button()]);
     }
 
     #[test]
@@ -1080,16 +1406,35 @@ mod tests {
                 &json!({ "cmd": "DISPATCH", "evt": "READY", "data": {} }),
             )
             .unwrap();
+            for expected in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"] {
+                let (op, subscribe) = read_frame(&mut stream).unwrap();
+                assert_eq!(op, 1);
+                assert_eq!(subscribe["cmd"], "SUBSCRIBE");
+                assert_eq!(subscribe["evt"], expected);
+            }
             let (op2, payload) = read_frame(&mut stream).unwrap();
             assert_eq!(op2, 1);
             let _ = tx_activity.send(payload);
             write_frame(&mut stream, 3, &json!({ "ping": 1 })).unwrap();
-            let (op3, pong) = read_frame(&mut stream).unwrap();
-            assert_eq!(op3, 4);
-            let _ = tx_pong.send(pong);
-            let (op4, clear) = read_frame(&mut stream).unwrap();
-            assert_eq!(op4, 1);
-            let _ = tx_clear.send(clear);
+            let mut saw_pong = false;
+            let mut saw_clear = false;
+            while !(saw_pong && saw_clear) {
+                let (op, frame) = match read_frame(&mut stream) {
+                    Some(frame) => frame,
+                    None => break,
+                };
+                match op {
+                    4 => {
+                        saw_pong = true;
+                        let _ = tx_pong.send(frame);
+                    }
+                    1 if frame["args"]["activity"].is_null() => {
+                        saw_clear = true;
+                        let _ = tx_clear.send(frame);
+                    }
+                    _ => {}
+                }
+            }
             std::thread::sleep(Duration::from_secs(2));
         });
     }
@@ -1116,6 +1461,9 @@ mod tests {
             large_text: None,
             small_image: None,
             small_text: None,
+            buttons: vec![],
+            party: None,
+            join_secret: None,
         });
         let payload = rx_activity
             .recv_timeout(Duration::from_secs(5))
@@ -1132,6 +1480,91 @@ mod tests {
             .expect("clear frame");
         assert!(clear["args"]["activity"].is_null());
         rpc.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn join_events_are_delivered_and_answered() {
+        let dir = temp_dir("join-events");
+        let path = dir.join("discord-ipc-0");
+        let listener = UnixListener::bind(&path).unwrap();
+        let fake = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (op, hello) = read_frame(&mut stream).unwrap();
+            assert_eq!(op, 0);
+            assert_eq!(hello["client_id"], CLIENT_ID);
+            write_frame(
+                &mut stream,
+                1,
+                &json!({
+                    "cmd": "DISPATCH",
+                    "evt": "READY",
+                    "data": { "user": { "id": "1", "username": "host", "global_name": "Host" } }
+                }),
+            )
+            .unwrap();
+            for expected in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"] {
+                let (op, subscribe) = read_frame(&mut stream).unwrap();
+                assert_eq!(op, 1);
+                assert_eq!(subscribe["evt"], expected);
+            }
+            write_frame(
+                &mut stream,
+                1,
+                &json!({
+                    "cmd": "DISPATCH",
+                    "evt": "ACTIVITY_JOIN_REQUEST",
+                    "data": { "user": { "id": "42", "username": "guest", "global_name": "Misafir" } }
+                }),
+            )
+            .unwrap();
+            let (op, response) = read_frame(&mut stream).unwrap();
+            assert_eq!(op, 1);
+            assert_eq!(response["cmd"], "SEND_ACTIVITY_JOIN_INVITE");
+            assert_eq!(response["args"]["user_id"], "42");
+            write_frame(
+                &mut stream,
+                1,
+                &json!({
+                    "cmd": "DISPATCH",
+                    "evt": "ACTIVITY_JOIN",
+                    "data": { "secret": "oda-secret" }
+                }),
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+        });
+
+        let rpc = DiscordRpc::start(DiscordConfig {
+            enabled: true,
+            socket: Some(path.to_string_lossy().into_owned()),
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut request = None;
+        while request.is_none() && Instant::now() < deadline {
+            for event in rpc.poll_events() {
+                if let DiscordEvent::JoinRequest { user_id, user_name } = event {
+                    request = Some((user_id, user_name));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(request, Some(("42".to_string(), "Misafir".to_string())));
+        rpc.respond_join("42", true);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut join = None;
+        while join.is_none() && Instant::now() < deadline {
+            for event in rpc.poll_events() {
+                if let DiscordEvent::Join { secret, user_name } = event {
+                    join = Some((secret, user_name));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(join, Some(("oda-secret".to_string(), "Host".to_string())));
+        rpc.shutdown();
+        fake.join().unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1161,6 +1594,9 @@ mod tests {
             large_text: None,
             small_image: None,
             small_text: None,
+            buttons: vec![],
+            party: None,
+            join_secret: None,
         });
         let payload = rx_activity
             .recv_timeout(Duration::from_secs(5))

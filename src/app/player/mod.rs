@@ -330,19 +330,6 @@ pub fn build(
         &req.source_labels,
         &req.fallback_labels,
     );
-    let is_movie = req.title.is_movie();
-    let discord_state =
-        crate::discord_rpc::episode_state(req.ep.season, req.ep.episode, &req.ep.name, is_movie);
-    host.discord
-        .set_activity(crate::discord_rpc::Activity::from_playback(
-            &req.title.name,
-            &discord_state,
-            req.saved_pos.unwrap_or(0.0),
-            0.0,
-            false,
-            req.title.poster.as_deref(),
-        ));
-
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.add_css_class("player-root");
     root.set_hexpand(true);

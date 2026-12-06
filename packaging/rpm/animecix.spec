@@ -87,10 +87,11 @@ Type=Application
 Name=AnimeciX
 GenericName=Anime İzleme Uygulaması
 Comment=Anime, dizi ve film izleme istemcisi
-Exec=animecix
+Exec=animecix %u
 Icon=tr.com.animecix
 Terminal=false
 Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/discord-1568654241290125382;
 StartupWMClass=tr.com.animecix
 Keywords=anime;video;player;izle;
 EOF
@@ -101,6 +102,7 @@ for s in 64 128 256 512; do
 done
 
 %post
+update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 sh %{_datadir}/animecix/post-install-cleanup.sh || :
 
 %preun

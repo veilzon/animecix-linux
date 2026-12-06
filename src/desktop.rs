@@ -251,6 +251,11 @@ pub fn parse_desktop_exec(path: &str) -> Option<String> {
     for line in content.lines() {
         if let Some(v) = line.strip_prefix("Exec=") {
             let v = v.trim();
+            let v = v
+                .strip_suffix(" %u")
+                .or_else(|| v.strip_suffix(" %U"))
+                .unwrap_or(v)
+                .trim();
             let unquoted = v
                 .strip_prefix('"')
                 .and_then(|s| s.strip_suffix('"'))
@@ -373,11 +378,13 @@ pub fn install_desktop_entry() -> Result<(), String> {
          Type=Application\n\
          Name=AnimeciX\n\
          Comment=Anime, dizi ve film izleme istemcisi\n\
-         Exec=\"{exec_target}\"\n\
+         Exec=\"{exec_target}\" %u\n\
          Icon=tr.com.animecix\n\
          Terminal=false\n\
          Categories=AudioVideo;Video;Network;\n\
-         X-AppImage-Version=0.1.0\n"
+         MimeType=x-scheme-handler/{scheme};\n\
+         X-AppImage-Version=0.1.0\n",
+        scheme = crate::discord_rpc::DISCORD_SCHEME
     );
 
     let target_desktop = format!("{apps_dir}/tr.com.animecix.desktop");
@@ -386,8 +393,30 @@ pub fn install_desktop_entry() -> Result<(), String> {
     let _ = std::process::Command::new("update-desktop-database")
         .arg(&apps_dir)
         .output();
+    register_discord_protocol();
 
     Ok(())
+}
+
+/// `discord-<app_id>://` bağlantısını AnimeciX'e yönlendirir.
+/// Flatpak'ta handler host tarafındaki dışa aktarılmış .desktop dosyasıdır.
+pub fn register_discord_protocol() {
+    let mime = format!("x-scheme-handler/{}", crate::discord_rpc::DISCORD_SCHEME);
+    if crate::flatpak::is_flatpak() {
+        let _ = std::process::Command::new("flatpak-spawn")
+            .args([
+                "--host",
+                "xdg-mime",
+                "default",
+                "io.github.veilzon.AnimeciX.desktop",
+                &mime,
+            ])
+            .output();
+    } else {
+        let _ = std::process::Command::new("xdg-mime")
+            .args(["default", "tr.com.animecix.desktop", &mime])
+            .output();
+    }
 }
 
 fn check_command(cmd: &str) -> bool {
@@ -609,7 +638,7 @@ mod tests {
         let path = dir.join("t.desktop");
         std::fs::write(
             &path,
-            "[Desktop Entry]\nType=Application\nName=AnimeciX\nExec=\"/opt/x y/AnimeciX.AppImage\"\n",
+            "[Desktop Entry]\nType=Application\nName=AnimeciX\nExec=\"/opt/x y/AnimeciX.AppImage\" %u\n",
         )
         .unwrap();
         assert_eq!(

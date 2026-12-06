@@ -38,10 +38,11 @@ Type=Application
 Name=AnimeciX
 GenericName=Anime İzleme Uygulaması
 Comment=Türkçe anime izleme istemcisi (mpv tabanlı)
-Exec=animecix
+Exec=animecix %u
 Icon=tr.com.animecix
 Terminal=false
 Categories=AudioVideo;Video;GTK;
+MimeType=x-scheme-handler/discord-1568654241290125382;
 StartupWMClass=tr.com.animecix
 Keywords=anime;video;player;izle;
 EOF

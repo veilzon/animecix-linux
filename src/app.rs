@@ -229,6 +229,10 @@ pub struct App {
     pub dl_manager: crate::download::DownloadManager,
     /// Discord Rich Presence arka plan bağlantısı.
     pub discord_rpc: crate::discord_rpc::DiscordRpc,
+    /// Discord'dan gelen, onay bekleyen katılma istekleri.
+    pub discord_join_queue: Rc<RefCell<Vec<(String, String)>>>,
+    /// Aynı anda tek onay penceresi açık kalsın.
+    pub discord_join_open: Rc<Cell<bool>>,
     /// Bölüm hızlı-arama tuşu: sayfa başına tek controller (birikmeyi önler).
     pub ep_search_controller: Rc<RefCell<Option<gtk::EventControllerKey>>>,
     /// Yan ray: (sayfa, satır, etiket, tam ad) + daraltma durumu
@@ -708,6 +712,8 @@ impl App {
             home_acts: Rc::new(RefCell::new(Vec::new())),
             dl_manager,
             discord_rpc,
+            discord_join_queue: Rc::new(RefCell::new(Vec::new())),
+            discord_join_open: Rc::new(Cell::new(false)),
             ep_search_controller: Rc::new(RefCell::new(None)),
             sidebar_rows: Rc::new(RefCell::new(Vec::new())),
             sidebar_collapsed: Rc::new(Cell::new(false)),
@@ -1057,6 +1063,8 @@ impl App {
             home_acts: self.home_acts.clone(),
             dl_manager: self.dl_manager.clone(),
             discord_rpc: self.discord_rpc.clone(),
+            discord_join_queue: self.discord_join_queue.clone(),
+            discord_join_open: self.discord_join_open.clone(),
             ep_search_controller: self.ep_search_controller.clone(),
             sidebar_rows: self.sidebar_rows.clone(),
             sidebar_collapsed: self.sidebar_collapsed.clone(),
@@ -1718,6 +1726,7 @@ impl App {
             }
         });
         self.publish_room_content(page);
+        self.sync_discord_presence();
         crate::memory::trim_after_navigation(&self.covers);
     }
 
@@ -4062,6 +4071,7 @@ impl App {
             this.publish_room_content(&page);
             this.sync_room_player();
             this.refresh_room_sidebar();
+            this.sync_discord_presence();
         });
     }
 
@@ -4092,6 +4102,7 @@ impl App {
         self.room_panel.open();
         self.sync_room_player();
         self.refresh_room_sidebar();
+        self.sync_discord_presence();
         self.ops.info(
             "Birlikte İzle",
             "Odadan ayrıldın",
@@ -4244,7 +4255,9 @@ impl App {
     }
 
     fn pump_room(&self) {
+        let discord_changed = self.poll_discord_events();
         let events = { self.room.borrow_mut().poll() };
+        let had_room_events = !events.is_empty();
         let mut refresh_panel = false;
         for event in events {
             match event {
@@ -4329,6 +4342,9 @@ impl App {
                 std::time::Duration::from_secs(6),
             );
         }
+        if had_room_events || discord_changed {
+            self.sync_discord_presence();
+        }
     }
 
     fn refresh_room_ui(&self) {
@@ -4355,6 +4371,231 @@ impl App {
             .set_invite_visible(active && !guest && invite);
         self.room_panel.set_ptt(ptt, mic);
         self.refresh_room_sidebar();
+    }
+
+    fn sync_discord_presence(&self) {
+        let room = self.room.borrow();
+        let page = self.page_history.borrow().last().cloned();
+        let activity = match page {
+            Some(Page::Player { title, ep }) => {
+                let state = crate::discord_rpc::episode_state(
+                    ep.season,
+                    ep.episode,
+                    &ep.name,
+                    title.is_movie(),
+                );
+                let image = title.backdrop.as_deref().or(title.poster.as_deref());
+                let mut activity = crate::discord_rpc::Activity::from_playback(
+                    &title.name,
+                    &state,
+                    0.0,
+                    0.0,
+                    false,
+                    image,
+                );
+                if room.is_active() {
+                    let party = room
+                        .discord_party()
+                        .map(|(id, size)| crate::discord_rpc::ActivityParty { id, size });
+                    activity = activity.with_room_presence(party, room.discord_join_secret());
+                }
+                Some(activity)
+            }
+            _ if room.is_active() => {
+                let mut activity = crate::discord_rpc::Activity::lobby(room.count() as u32);
+                let party = room
+                    .discord_party()
+                    .map(|(id, size)| crate::discord_rpc::ActivityParty { id, size });
+                activity = activity.with_room_presence(party, room.discord_join_secret());
+                Some(activity)
+            }
+            _ => None,
+        };
+
+        if let Some(activity) = activity {
+            self.discord_rpc.set_activity(activity);
+        } else {
+            self.discord_rpc.clear();
+        }
+    }
+
+    fn can_accept_discord_join(&self) -> bool {
+        let room = self.room.borrow();
+        room.is_host()
+            && room.count() < crate::watch_party::types::MAX_PEERS
+            && room.discord_join_secret().is_some()
+    }
+
+    fn queue_discord_join_request(&self, user_id: String, user_name: String) {
+        if !self.can_accept_discord_join() {
+            self.discord_rpc.respond_join(&user_id, false);
+            self.ops.info(
+                "Birlikte İzle",
+                &format!("{user_name} katılamadı: oda dolu veya host değilsin"),
+                std::time::Duration::from_secs(4),
+            );
+            return;
+        }
+        self.discord_join_queue
+            .borrow_mut()
+            .push((user_id, user_name));
+        self.show_next_discord_join_request();
+    }
+
+    fn show_next_discord_join_request(&self) {
+        if self.discord_join_open.get() {
+            return;
+        }
+        let Some((user_id, user_name)) = self.discord_join_queue.borrow_mut().pop() else {
+            return;
+        };
+        let Some(weak) = self.self_weak.borrow().clone() else {
+            return;
+        };
+
+        self.discord_join_open.set(true);
+        let dialog = adw::MessageDialog::builder()
+            .heading("Birlikte İzle isteği")
+            .body(format!(
+                "{user_name} Discord üzerinden odana katılmak istiyor."
+            ))
+            .build();
+        dialog.add_response("reject", "Reddet");
+        dialog.add_response("accept", "Kabul Et");
+        dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
+        dialog.set_response_appearance("reject", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("reject");
+        dialog.set_default_response(Some("accept"));
+        dialog.set_transient_for(Some(&self.window));
+        dialog.set_modal(true);
+
+        let dialog_c = dialog.clone();
+        glib::timeout_add_seconds_local_once(30, move || {
+            if dialog_c.is_visible() {
+                dialog_c.response("reject");
+            }
+        });
+
+        let queue = self.discord_join_queue.clone();
+        let open = self.discord_join_open.clone();
+        let rpc = self.discord_rpc.clone();
+        let weak = weak.clone();
+        dialog.connect_response(None, move |_, response| {
+            open.set(false);
+            let accept = response == "accept";
+            if let Some(app) = weak.upgrade() {
+                if accept && !app.can_accept_discord_join() {
+                    rpc.respond_join(&user_id, false);
+                    app.ops.error(
+                        "Birlikte İzle",
+                        "Katılma isteği kabul edilemedi: oda dolu veya host değilsin",
+                        std::time::Duration::from_secs(4),
+                    );
+                } else {
+                    rpc.respond_join(&user_id, accept);
+                    let message = if accept {
+                        format!("{user_name} için Discord daveti gönderildi")
+                    } else {
+                        format!("{user_name} isteği reddedildi")
+                    };
+                    app.ops
+                        .info("Birlikte İzle", &message, std::time::Duration::from_secs(4));
+                }
+                if !queue.borrow().is_empty() {
+                    let w = weak.clone();
+                    glib::idle_add_local_once(move || {
+                        if let Some(app) = w.upgrade() {
+                            app.show_next_discord_join_request();
+                        }
+                    });
+                }
+            }
+        });
+        self.window.present();
+        dialog.present();
+    }
+
+    fn handle_discord_join_secret(&self, secret: &str, discord_name: Option<&str>) {
+        if self.room.borrow().is_active() {
+            self.ops.info(
+                "Birlikte İzle",
+                "Zaten bir odadasın; önce mevcut odadan ayrıl",
+                std::time::Duration::from_secs(4),
+            );
+            return;
+        }
+        let invite = match crate::watch_party::Invite::decode(secret) {
+            Ok(invite) => invite,
+            Err(e) => {
+                self.ops.error(
+                    "Birlikte İzle",
+                    &format!("Discord daveti okunamadı: {e}"),
+                    std::time::Duration::from_secs(5),
+                );
+                return;
+            }
+        };
+        if invite.is_expired(crate::watch_party::invite::now_ms()) {
+            self.ops.error(
+                "Birlikte İzle",
+                "Discord davetinin süresi dolmuş",
+                std::time::Duration::from_secs(5),
+            );
+            return;
+        }
+        let name = {
+            let settings = self.settings.borrow();
+            let name = settings.watch_party_name.trim();
+            if !name.is_empty() {
+                name.to_string()
+            } else {
+                discord_name
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or("Discord")
+                    .to_string()
+            }
+        };
+        self.room.borrow_mut().join(invite, &name);
+        self.room_panel.set_active(true, true);
+        self.room_panel.open();
+        self.refresh_room_ui();
+        self.sync_room_player();
+        self.refresh_room_sidebar();
+        self.sync_discord_presence();
+        self.ops.info(
+            "Birlikte İzle",
+            "Discord davetiyle odaya katılındı",
+            std::time::Duration::from_secs(4),
+        );
+    }
+
+    fn poll_discord_events(&self) -> bool {
+        let mut changed = false;
+        for event in self.discord_rpc.poll_events() {
+            changed = true;
+            match event {
+                crate::discord_rpc::DiscordEvent::JoinRequest { user_id, user_name } => {
+                    self.queue_discord_join_request(user_id, user_name)
+                }
+                crate::discord_rpc::DiscordEvent::Join { secret, user_name } => {
+                    self.handle_discord_join_secret(&secret, Some(&user_name))
+                }
+                crate::discord_rpc::DiscordEvent::Error { message } => {
+                    eprintln!("[DISCORD] {message}");
+                }
+                crate::discord_rpc::DiscordEvent::Ready { .. } => {}
+            }
+        }
+        changed
+    }
+
+    pub(crate) fn handle_discord_launch_uri(&self) {
+        if let Some(uri) = crate::discord_rpc::take_launch_uri() {
+            eprintln!("[DISCORD] başlatma URI'si: {uri}");
+            if let Some(secret) = crate::discord_rpc::secret_from_launch_uri(&uri) {
+                self.handle_discord_join_secret(&secret, None);
+            }
+        }
     }
 
     fn refresh_room_sidebar(&self) {

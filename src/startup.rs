@@ -120,6 +120,8 @@ pub(crate) fn activate(app: &adw::Application) {
         }
     }
     let app_inst = App::new(app);
+    app_inst.handle_discord_launch_uri();
+    std::thread::spawn(crate::desktop::register_discord_protocol);
     {
         let sweep_client = app_inst.client.clone();
         std::thread::spawn(move || sweep_client.sweep_expired_covers());

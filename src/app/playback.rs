@@ -962,15 +962,23 @@ impl App {
 
         let is_movie = title.is_movie();
         let discord_state = crate::discord_rpc::episode_state(season, episode, &ep.name, is_movie);
-        self.discord_rpc
-            .set_activity(crate::discord_rpc::Activity::from_playback(
-                &title.name,
-                &discord_state,
-                saved_pos.unwrap_or(0.0),
-                0.0,
-                false,
-                title.poster.as_deref(),
-            ));
+        let mut activity = crate::discord_rpc::Activity::from_playback(
+            &title.name,
+            &discord_state,
+            saved_pos.unwrap_or(0.0),
+            0.0,
+            false,
+            title.backdrop.as_deref().or(title.poster.as_deref()),
+        );
+        if self.room.borrow().is_active() {
+            let party = self
+                .room
+                .borrow()
+                .discord_party()
+                .map(|(id, size)| crate::discord_rpc::ActivityParty { id, size });
+            activity = activity.with_room_presence(party, self.room.borrow().discord_join_secret());
+        }
+        self.discord_rpc.set_activity(activity);
 
         let sock_path = format!("/tmp/animecix-mpv-{tid}-{season}-{episode}.sock");
         let _ = std::fs::remove_file(&sock_path);

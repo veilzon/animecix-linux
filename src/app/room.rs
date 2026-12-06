@@ -47,10 +47,11 @@ impl RoomService {
         eprintln!("[WATCHPARTY] odaya katılınıyor: {name}");
         self.leave();
         let handle = Rc::new(SessionHandle::start());
-        handle.join(invite, name);
+        handle.join(invite.clone(), name);
         self.handle = Some(handle.clone());
         self.guest = true;
         self.active = true;
+        self.invite = Some(invite);
         self.status = "Odaya katılınıyor…".to_string();
         self.start_audio(&handle);
     }
@@ -94,6 +95,35 @@ impl RoomService {
         } else {
             0
         }
+    }
+
+    /// Discord party bilgisi: oda kimliği + [kişi, 4].
+    pub fn discord_party(&self) -> Option<(String, [u32; 2])> {
+        if !self.active {
+            return None;
+        }
+        let id = self.invite.as_ref()?.room.clone();
+        Some((
+            id,
+            [
+                self.count() as u32,
+                crate::watch_party::types::MAX_PEERS as u32,
+            ],
+        ))
+    }
+
+    /// Host için Discord join secret; oda doluysa veya host değilse yok.
+    pub fn discord_join_secret(&self) -> Option<String> {
+        if !self.is_host() || self.count() >= crate::watch_party::types::MAX_PEERS {
+            return None;
+        }
+        let invite = self.invite.as_ref()?;
+        Some(
+            invite
+                .clone()
+                .extended(crate::watch_party::invite::DISCORD_INVITE_TTL_MS)
+                .encode(),
+        )
     }
 
     pub fn mic_ok(&self) -> bool {
@@ -372,5 +402,29 @@ mod tests {
 
         host.leave();
         guest.leave();
+    }
+
+    #[test]
+    fn discord_party_and_join_secret_follow_room_state() {
+        let invite = Invite::new("100.64.0.1:47820", "host").unwrap();
+        let mut room = RoomService::default();
+        assert!(room.discord_party().is_none());
+        assert!(room.discord_join_secret().is_none());
+
+        room.active = true;
+        room.invite = Some(invite.clone());
+        let (party_id, size) = room.discord_party().expect("party");
+        assert_eq!(party_id, invite.room);
+        assert_eq!(size, [1, 4]);
+
+        let secret = room.discord_join_secret().expect("host join secret");
+        let decoded = Invite::decode(&secret).expect("join secret invite");
+        assert_eq!(decoded.room, invite.room);
+        assert_eq!(decoded.room_key, invite.room_key);
+        assert!(!decoded.is_expired(crate::watch_party::invite::now_ms()));
+
+        room.guest = true;
+        assert!(room.discord_join_secret().is_none());
+        assert_eq!(room.discord_party().map(|(_, size)| size), Some([1, 4]));
     }
 }
