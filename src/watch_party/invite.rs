@@ -69,8 +69,9 @@ impl Invite {
     }
 
     /// Aynı oda anahtarını koruyarak son kullanma süresini uzatır.
+    /// `created_ms` sabit kaldığı için tekrar tekrar aynı secret üretilir.
     pub fn extended(mut self, ttl_ms: u64) -> Self {
-        self.expires_ms = now_ms().saturating_add(ttl_ms);
+        self.expires_ms = self.created_ms.saturating_add(ttl_ms);
         self
     }
 }
