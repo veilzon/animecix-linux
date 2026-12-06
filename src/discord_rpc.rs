@@ -69,6 +69,8 @@ pub const DOWNLOAD_URL: &str = "https://github.com/veilzon/animecix-linux/releas
 /// Lobide kapak yokken kullanılan genel görsel.
 pub const DEFAULT_LOBBY_IMAGE: &str =
     "https://raw.githubusercontent.com/veilzon/animecix-linux/main/assets/icon-512.png";
+/// Discord ActivityType: Playing (Ask to Join yalnızca bu türde görünüyor).
+pub const ACTIVITY_TYPE_PLAYING: u32 = 0;
 /// Discord ActivityType: Watching.
 pub const ACTIVITY_TYPE_WATCHING: u32 = 3;
 /// SET_ACTIVITY yalnızca Playing/Listening/Watching/Competing kabul ediyor.
@@ -575,13 +577,22 @@ pub fn decode_frame(bytes: &[u8]) -> Option<(u32, Value)> {
 }
 
 pub fn activity_payload(activity: &Activity) -> Value {
+    // Discord, Ask to Join'i Watching türünde göstermiyor. Oda aktifken
+    // (join secret varken) Playing kullan; normal izlemede Watching kal.
+    let joinable = activity.join_secret.is_some();
     let mut obj = json!({
-        "type": ACTIVITY_TYPE_WATCHING,
-        "status_display_type": 2,
+        "type": if joinable {
+            ACTIVITY_TYPE_PLAYING
+        } else {
+            ACTIVITY_TYPE_WATCHING
+        },
         "details": activity.details.as_str(),
         "state": activity.state.as_str(),
-        "instance": false,
     });
+    if !joinable {
+        obj["status_display_type"] = json!(2);
+        obj["instance"] = json!(false);
+    }
     if let (Some(start), Some(end)) = (activity.start_ms, activity.end_ms) {
         obj["timestamps"] = json!({ "start": start, "end": end });
     }
@@ -1283,8 +1294,9 @@ mod tests {
             join_secret: Some("secret-42".into()),
         };
         let payload = activity_payload(&activity);
-        assert_eq!(payload["type"], 3);
-        assert_eq!(payload["status_display_type"], 2);
+        // Join secret varken Discord yalnızca Playing'de Ask to Join gösteriyor.
+        assert_eq!(payload["type"], 0);
+        assert!(payload.get("status_display_type").is_none());
         assert_eq!(
             payload["assets"]["large_image"],
             "https://image.tmdb.org/t/p/w780/backdrop.jpg"
@@ -1305,6 +1317,8 @@ mod tests {
             ..activity
         };
         let payload = activity_payload(&no_room);
+        assert_eq!(payload["type"], 3);
+        assert_eq!(payload["status_display_type"], 2);
         assert_eq!(payload["buttons"][0]["label"], "AnimeciX Linux'u İndir");
         assert_eq!(payload["buttons"][0]["url"], DOWNLOAD_URL);
         assert!(payload.get("secrets").is_none());
