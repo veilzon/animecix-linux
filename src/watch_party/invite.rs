@@ -7,9 +7,6 @@ use serde::{Deserialize, Serialize};
 
 pub const INVITE_VERSION: u8 = 1;
 pub const INVITE_TTL_MS: u64 = 10 * 60 * 1000;
-/// Discord presence'ında görünen join secret, oda açık kaldığı sürece
-/// kullanılabilmeli. Elle paylaşılan davet yine 10 dakikada dolar.
-pub const DISCORD_INVITE_TTL_MS: u64 = 12 * 60 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Invite {
@@ -49,10 +46,36 @@ impl Invite {
         URL_SAFE_NO_PAD.encode(body)
     }
 
+    /// Discord presence join secret'ı en fazla 128 karakter olabilir.
+    /// Bu yüzden JSON yerine kısa bir binary format kullanılır:
+    /// marker + sürüm + 8 bayt oda + adres + 32 bayt oda anahtarı.
+    pub fn encode_discord(&self) -> Result<String, String> {
+        let room = room_bytes(&self.room)?;
+        let addr = self.host_addr.as_bytes();
+        if addr.is_empty() || addr.len() > 120 {
+            return Err("oda adresi Discord daveti için çok uzun".to_string());
+        }
+        let mut raw = Vec::with_capacity(1 + 1 + 8 + 1 + addr.len() + 32);
+        raw.push(0xd1);
+        raw.push(self.version);
+        raw.extend_from_slice(&room);
+        raw.push(addr.len() as u8);
+        raw.extend_from_slice(addr);
+        raw.extend_from_slice(&self.room_key);
+        let encoded = URL_SAFE_NO_PAD.encode(raw);
+        if encoded.len() > 128 {
+            return Err("Discord daveti 128 karakteri aşıyor".to_string());
+        }
+        Ok(encoded)
+    }
+
     pub fn decode(input: &str) -> Result<Self, String> {
         let raw = URL_SAFE_NO_PAD
             .decode(input.trim())
             .map_err(|_| "davet kodu okunamadı".to_string())?;
+        if raw.first() == Some(&0xd1) {
+            return Self::decode_discord(&raw);
+        }
         let invite: Self =
             serde_json::from_slice(&raw).map_err(|_| "davet kodu geçersiz".to_string())?;
         if invite.version != INVITE_VERSION {
@@ -64,16 +87,57 @@ impl Invite {
         Ok(invite)
     }
 
+    fn decode_discord(raw: &[u8]) -> Result<Self, String> {
+        if raw.len() < 11 {
+            return Err("Discord daveti eksik".to_string());
+        }
+        let version = raw[1];
+        if version != INVITE_VERSION {
+            return Err(format!("desteklenmeyen davet sürümü: {version}"));
+        }
+        let room = room_hex(&raw[2..10]);
+        let addr_len = raw[10] as usize;
+        let addr_end = 11 + addr_len;
+        if addr_len == 0 || raw.len() < addr_end + 32 {
+            return Err("Discord daveti eksik".to_string());
+        }
+        let host_addr = std::str::from_utf8(&raw[11..addr_end])
+            .map_err(|_| "Discord daveti adresi geçersiz".to_string())?
+            .to_string();
+        let mut room_key = [0u8; 32];
+        room_key.copy_from_slice(&raw[addr_end..addr_end + 32]);
+        Ok(Self {
+            version,
+            room,
+            host_addr,
+            host_name: String::new(),
+            room_key,
+            created_ms: now_ms(),
+            // Discord secret'ı yalnızca oda açıkken yayınlanır; presence
+            // kaldırıldığında yeni katılım da pratikte imkânsız olur.
+            expires_ms: u64::MAX,
+        })
+    }
+
     pub fn is_expired(&self, now: u64) -> bool {
         now >= self.expires_ms
     }
+}
 
-    /// Aynı oda anahtarını koruyarak son kullanma süresini uzatır.
-    /// `created_ms` sabit kaldığı için tekrar tekrar aynı secret üretilir.
-    pub fn extended(mut self, ttl_ms: u64) -> Self {
-        self.expires_ms = self.created_ms.saturating_add(ttl_ms);
-        self
+fn room_bytes(room: &str) -> Result<[u8; 8], String> {
+    if room.len() != 16 {
+        return Err("oda kimliği geçersiz".to_string());
     }
+    let mut out = [0u8; 8];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&room[i * 2..i * 2 + 2], 16)
+            .map_err(|_| "oda kimliği geçersiz".to_string())?;
+    }
+    Ok(out)
+}
+
+fn room_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn now_ms() -> u64 {
@@ -110,13 +174,29 @@ mod tests {
     }
 
     #[test]
-    fn extended_invite_keeps_room_key_and_delays_expiry() {
+    fn discord_secret_fits_limit_and_roundtrips() {
+        let invite = Invite::new("[200:1234:5678:9abc:def0:1111:2222:3333]:47820", "host").unwrap();
+        let secret = invite.encode_discord().expect("compact invite");
+        assert!(
+            secret.len() <= 128,
+            "Discord join secret çok uzun: {}",
+            secret.len()
+        );
+        let back = Invite::decode(&secret).expect("compact decode");
+        assert_eq!(back.version, invite.version);
+        assert_eq!(back.room, invite.room);
+        assert_eq!(back.host_addr, invite.host_addr);
+        assert_eq!(back.room_key, invite.room_key);
+        assert!(!back.is_expired(crate::watch_party::invite::now_ms()));
+    }
+
+    #[test]
+    fn json_invite_still_decodes() {
         let invite = Invite::new("100.64.0.1:47820", "host").unwrap();
-        let original_key = invite.room_key;
-        let extended = invite.clone().extended(DISCORD_INVITE_TTL_MS);
-        assert_eq!(extended.room_key, original_key);
-        assert_eq!(extended.room, invite.room);
-        assert!(extended.expires_ms > invite.expires_ms);
-        assert!(!extended.is_expired(crate::watch_party::invite::now_ms()));
+        let code = invite.encode();
+        let back = Invite::decode(&code).expect("json decode");
+        assert_eq!(back.room, invite.room);
+        assert_eq!(back.host_name, "host");
+        assert_eq!(back.room_key, invite.room_key);
     }
 }

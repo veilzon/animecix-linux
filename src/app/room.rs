@@ -118,12 +118,7 @@ impl RoomService {
             return None;
         }
         let invite = self.invite.as_ref()?;
-        Some(
-            invite
-                .clone()
-                .extended(crate::watch_party::invite::DISCORD_INVITE_TTL_MS)
-                .encode(),
-        )
+        invite.encode_discord().ok()
     }
 
     pub fn mic_ok(&self) -> bool {
@@ -418,8 +413,10 @@ mod tests {
         assert_eq!(size, [1, 4]);
 
         let secret = room.discord_join_secret().expect("host join secret");
+        assert!(secret.len() <= 128, "Discord join secret: {}", secret.len());
         let decoded = Invite::decode(&secret).expect("join secret invite");
         assert_eq!(decoded.room, invite.room);
+        assert_eq!(decoded.host_addr, invite.host_addr);
         assert_eq!(decoded.room_key, invite.room_key);
         assert!(!decoded.is_expired(crate::watch_party::invite::now_ms()));
 
