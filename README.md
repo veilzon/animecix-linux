@@ -33,7 +33,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **Takip**: Favoriler, sürükle-bırak sıralamalı Maraton, izleme Geçmişi, kaldığın yerden devam; izlendi işaretlenen bölümün ilerleme çubuğu anında dolar
 - **Yayın Takibi**: Takvim yalnızca yayın programını gösterir; bildirim kararı takip edilen yapımların **bölüm listesi** üzerinden verilir. Uygulama açıkken uygulama içi toast, kapalıyken hafif `animecix-calendar` arka plan takipçisi (sistem bildirimi); kaçırılan bildirim uygulama açılınca bir kez gösterilir
 - **İstatistikler**: anime/bölüm/süre özeti, en çok izlenenler, sezon dağılımı ve son 8 haftanın izleme ritmi; filmler bölüm sayılmaz, ayrı film sayısı gösterilir
-- **Discord Rich Presence**: Discord'da izlediğin anime/film ve bölüm bilgisi görünür; varsayılan açık, Ayarlar → Discord'dan kapatılabilir veya socket yolu değiştirilebilir
+- **Discord Rich Presence**: Discord'da izlediğin anime/film ve bölüm bilgisi görünür; varsayılan açık, Ayarlar → Discord'dan kapatılabilir. RPC soketleri (`discord-ipc-*`) istemciden bağımsız otomatik bulunur; listeden seçilebilir veya elle yol girilebilir
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme; indirilen bölümler listede işaretlenir, sağ tıkla indirilebilir ve normal oynatmada yerel dosyadan öncelikli açılır
 - **Bellek toparlama**: Harici mpv oturumu kapandıktan sonra kapak ve geçici önbellek belleği toparlanır
 - **Yerel mod**: Hesap/giriş özellikleri bu derlemede kapalı; favoriler, geçmiş ve izleme ilerlemesi cihazda saklanır

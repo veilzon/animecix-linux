@@ -5826,6 +5826,38 @@ mod play_lifecycle_tests {
 mod data_management_ui_tests {
     use adw::prelude::*;
 
+    fn find_entry_by_placeholder(widget: &gtk::Widget, placeholder: &str) -> Option<gtk::Entry> {
+        if let Some(entry) = widget.downcast_ref::<gtk::Entry>() {
+            if entry.placeholder_text().as_deref() == Some(placeholder) {
+                return Some(entry.clone());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = find_entry_by_placeholder(&node, placeholder) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+
+    fn find_combo_by_title(widget: &gtk::Widget, title: &str) -> Option<adw::ComboRow> {
+        if let Some(row) = widget.downcast_ref::<adw::ComboRow>() {
+            if row.title() == title {
+                return Some(row.clone());
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = find_combo_by_title(&node, title) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+
     fn collect_text(widget: &gtk::Widget, out: &mut String) {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
             out.push_str(label.text().as_str());
@@ -5870,6 +5902,58 @@ mod data_management_ui_tests {
         assert!(text.contains("Önceki Yedekler"), "{text}");
         assert!(text.contains("Uygulamayı Kaldır (Verileri Koru)"), "{text}");
         assert!(text.contains("Tüm Verileri Sıfırla"), "{text}");
+        assert!(text.contains("Bulunan RPC Soketleri"), "{text}");
+        assert!(text.contains("Elle Soket Yolu"), "{text}");
+        assert!(text.contains("RPC Bağlantı Durumu"), "{text}");
+        assert!(text.contains("Yeniden Tara"), "{text}");
+        assert!(text.contains("Test Et"), "{text}");
+    }
+
+    #[gtk::test]
+    fn settings_discord_socket_choices_persist() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let saved: Rc<RefCell<Option<crate::api::Settings>>> = Rc::new(RefCell::new(None));
+        let saved_c = saved.clone();
+        let view = crate::ui::views::SettingsView::build(
+            &crate::api::Settings::default(),
+            move |new_settings| *saved_c.borrow_mut() = Some(new_settings),
+            |_| {},
+            |_| {},
+            |_| {},
+            || {},
+            || {},
+            || {},
+            || {},
+        );
+
+        let entry = find_entry_by_placeholder(view.upcast_ref(), "Otomatik")
+            .expect("Discord soket girişi bulunamadı");
+        entry.set_text("/tmp/discord-ipc-9");
+        entry.emit_activate();
+        assert_eq!(
+            saved
+                .borrow()
+                .as_ref()
+                .expect("manuel yol kaydedilmedi")
+                .discord_rpc_socket
+                .as_deref(),
+            Some("/tmp/discord-ipc-9")
+        );
+
+        let combo = find_combo_by_title(view.upcast_ref(), "Bulunan RPC Soketleri")
+            .expect("Discord soket listesi bulunamadı");
+        combo.set_selected(0);
+        assert_eq!(
+            saved
+                .borrow()
+                .as_ref()
+                .expect("otomatik seçim kaydedilmedi")
+                .discord_rpc_socket,
+            None
+        );
+        assert_eq!(entry.text().as_str(), "");
     }
 
     #[test]

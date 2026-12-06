@@ -18,10 +18,11 @@ finish-args:
   - --socket=pulseaudio
   # İndirme yöneticisi kullanıcı seçtiği klasöre yazabilsin.
   - --filesystem=home
-  # Discord RPC: native Discord ve Flatpak Discord/Vesktop soketleri.
+  # Discord RPC: native Discord ve Flatpak Discord/Vesktop/Equibop soketleri.
   - --filesystem=xdg-run/app/com.discordapp.Discord
   - --filesystem=xdg-run/app/com.discordapp.DiscordCanary
   - --filesystem=xdg-run/.flatpak/dev.vencord.Vesktop/xdg-run
+  - --filesystem=xdg-run/.flatpak/org.equicord.equibop/xdg-run
   - --filesystem=xdg-run/.flatpak/com.discordapp.Discord/xdg-run
   - --filesystem=xdg-run/.flatpak/com.discordapp.DiscordCanary/xdg-run
   - --filesystem=xdg-run/snap.discord

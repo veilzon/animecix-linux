@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const CLIENT_ID: &str = "1568654241290125382";
 
 const MAX_FRAME: usize = 1024 * 1024;
-const RECONNECT_AFTER: Duration = Duration::from_secs(30);
+const RECONNECT_AFTER: Duration = Duration::from_secs(5);
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -117,29 +117,264 @@ impl DiscordRpc {
     }
 }
 
-pub fn candidate_paths(base: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let dirs = [
-        base.join("app/com.discordapp.Discord"),
-        base.join("app/com.discordapp.DiscordCanary"),
-        base.join(".flatpak/com.discordapp.Discord/xdg-run"),
-        base.join(".flatpak/com.discordapp.DiscordCanary/xdg-run"),
-        base.join(".flatpak/dev.vencord.Vesktop/xdg-run"),
-        base.join("snap.discord"),
-        base.join("snap.discord-canary"),
-    ];
-    for dir in &dirs {
-        for i in 0..10 {
-            out.push(dir.join(format!("discord-ipc-{i}")));
-        }
-    }
-    for i in 0..10 {
-        out.push(base.join(format!("discord-ipc-{i}")));
-    }
-    out
+/// Sistemde bulunan bir RPC soketi ve mümkünse ait olduğu istemci.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SocketCandidate {
+    pub path: PathBuf,
+    /// Gösterim için istemci adı (Equibop, Vesktop, Discord…).
+    pub client: String,
+    /// Flatpak/Snap uygulama kimliği (varsa).
+    pub app_id: Option<String>,
+    /// Sokete bağlanan sürecin adı (SO_PEERCRED üzerinden).
+    pub process: Option<String>,
+    pub pid: Option<i32>,
+    /// Soket şu anda bağlantı kabul ediyor mu?
+    pub live: bool,
 }
 
-/// Manuel yol/klasör/şablon veya otomatik adaylardan var olan soketler.
+impl SocketCandidate {
+    /// Ayarlar listesinde gösterilecek etiket.
+    pub fn display_label(&self) -> String {
+        let mut label = match &self.app_id {
+            Some(app) if !self.client.eq_ignore_ascii_case(app) => {
+                format!("{} — {}", self.client, app)
+            }
+            _ => self.client.clone(),
+        };
+        label.push_str(if self.live { " (canlı)" } else { " (bayat)" });
+        label
+    }
+}
+
+const MAX_SCAN_DEPTH: usize = 6;
+const TMP_SCAN_DEPTH: usize = 4;
+
+/// İstemci adından bağımsız olarak `discord-ipc-<sayı>` soketlerini tarar.
+pub fn discover_socket_paths() -> Vec<PathBuf> {
+    collect_rpc_socket_paths(&default_scan_roots())
+}
+
+/// Keşfedilen soketleri canlılık ve istemci bilgisiyle döndürür.
+pub fn discover_sockets() -> Vec<SocketCandidate> {
+    discover_sockets_with_roots(&default_scan_roots())
+}
+
+/// Testler için: verilen kökler altında keşif yapar.
+#[cfg(test)]
+pub fn discover_sockets_in(roots: &[PathBuf]) -> Vec<SocketCandidate> {
+    let roots: Vec<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), MAX_SCAN_DEPTH)).collect();
+    discover_sockets_with_roots(&roots)
+}
+
+fn default_scan_roots() -> Vec<(PathBuf, usize)> {
+    let mut roots = Vec::new();
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
+    roots.push((runtime, MAX_SCAN_DEPTH));
+
+    // Bazı istemciler (özellikle eski kurulumlar) soketi doğrudan /tmp'ye
+    // koyar; XDG_RUNTIME_DIR yoksa da buraya bakılır.
+    for tmp in [std::env::temp_dir(), PathBuf::from("/tmp")] {
+        if !roots.iter().any(|(root, _)| root == &tmp) {
+            roots.push((tmp, TMP_SCAN_DEPTH));
+        }
+    }
+    roots
+}
+
+fn discover_sockets_with_roots(roots: &[(PathBuf, usize)]) -> Vec<SocketCandidate> {
+    let mut candidates: Vec<SocketCandidate> = collect_rpc_socket_paths(roots)
+        .into_iter()
+        .map(candidate_from_path)
+        .collect();
+    candidates.sort_by(|a, b| {
+        b.live
+            .cmp(&a.live)
+            .then_with(|| a.client.cmp(&b.client))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    candidates
+}
+
+fn candidate_from_path(path: PathBuf) -> SocketCandidate {
+    let app_id = app_id_from_path(&path);
+    let probe = probe_socket(&path);
+    let client = client_name(app_id.as_deref(), probe.process.as_deref());
+    SocketCandidate {
+        path,
+        client,
+        app_id,
+        process: probe.process,
+        pid: probe.pid,
+        live: probe.live,
+    }
+}
+
+fn collect_rpc_socket_paths(roots: &[(PathBuf, usize)]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for (root, max_depth) in roots {
+        if root.is_dir() {
+            scan_dir(root, 0, *max_depth, &mut found);
+        }
+    }
+    found.sort();
+
+    // Aynı sokete işaret eden symlink/kopya yolları tekilleştir.
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|path| {
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+        seen.insert(key)
+    });
+    found
+}
+
+fn scan_dir(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > max_depth {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if is_rpc_socket_name(&name) {
+            if is_socket(&path) && socket_owned_by_current_user(&path) {
+                out.push(path);
+            }
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            scan_dir(&path, depth + 1, max_depth, out);
+        }
+    }
+}
+
+fn is_rpc_socket_name(name: &str) -> bool {
+    match name.strip_prefix("discord-ipc-") {
+        Some(rest) => !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()),
+        None => false,
+    }
+}
+
+fn app_id_from_path(path: &Path) -> Option<String> {
+    let components: Vec<_> = path.components().collect();
+    for (i, component) in components.iter().enumerate() {
+        let part = component.as_os_str().to_string_lossy();
+        let is_app_root = part == ".flatpak" || part == "app";
+        if is_app_root && i + 2 < components.len() {
+            let id = components[i + 1].as_os_str().to_string_lossy();
+            if !id.is_empty() {
+                return Some(id.into_owned());
+            }
+        }
+        if part.starts_with("snap.") {
+            return Some(part.into_owned());
+        }
+    }
+    None
+}
+
+pub fn friendly_app_name(app_id: &str) -> Option<&'static str> {
+    match app_id {
+        "org.equicord.equibop" => Some("Equibop"),
+        "dev.vencord.Vesktop" => Some("Vesktop"),
+        "com.discordapp.Discord" => Some("Discord"),
+        "com.discordapp.DiscordCanary" => Some("Discord Canary"),
+        "com.discordapp.DiscordPTB" => Some("Discord PTB"),
+        "snap.discord" => Some("Discord (Snap)"),
+        "snap.discord-canary" => Some("Discord Canary (Snap)"),
+        _ => None,
+    }
+}
+
+fn friendly_process_name(name: &str) -> Option<&'static str> {
+    match name.to_ascii_lowercase().as_str() {
+        "equibop" => Some("Equibop"),
+        "vesktop" => Some("Vesktop"),
+        "discord" => Some("Discord"),
+        "discord-canary" | "discordcanary" => Some("Discord Canary"),
+        "discord-ptb" | "discordptb" => Some("Discord PTB"),
+        _ => None,
+    }
+}
+
+fn client_name(app_id: Option<&str>, process: Option<&str>) -> String {
+    if let Some(id) = app_id {
+        if let Some(name) = friendly_app_name(id) {
+            return name.to_string();
+        }
+    }
+    if let Some(name) = process {
+        if let Some(friendly) = friendly_process_name(name) {
+            return friendly.to_string();
+        }
+        let mut chars = name.chars();
+        if let Some(first) = chars.next() {
+            let mut out = first.to_uppercase().collect::<String>();
+            out.push_str(chars.as_str());
+            return out;
+        }
+    }
+    app_id
+        .map(str::to_string)
+        .unwrap_or_else(|| "Discord RPC".to_string())
+}
+
+struct Probe {
+    live: bool,
+    pid: Option<i32>,
+    process: Option<String>,
+}
+
+fn probe_socket(path: &Path) -> Probe {
+    match UnixStream::connect(path) {
+        Ok(stream) => {
+            let pid = peer_pid(&stream);
+            let process = pid.and_then(process_name);
+            Probe {
+                live: true,
+                pid,
+                process,
+            }
+        }
+        Err(_) => Probe {
+            live: false,
+            pid: None,
+            process: None,
+        },
+    }
+}
+
+fn peer_pid(stream: &UnixStream) -> Option<i32> {
+    use std::os::unix::io::AsRawFd;
+    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let ok = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            &mut cred as *mut _ as *mut libc::c_void,
+            &mut len,
+        ) == 0
+    };
+    (ok && cred.pid > 0).then_some(cred.pid)
+}
+
+fn process_name(pid: i32) -> Option<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Manuel yol/klasör/şablon veya otomatik keşiften var olan soketler.
 pub fn candidate_socket_paths(config: &DiscordConfig) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(raw) = config
@@ -160,31 +395,16 @@ pub fn candidate_socket_paths(config: &DiscordConfig) -> Vec<PathBuf> {
             if is_socket(&p) {
                 out.push(p);
             } else if p.is_dir() {
-                for i in 0..10 {
-                    let c = p.join(format!("discord-ipc-{i}"));
-                    if is_socket(&c) {
-                        out.push(c);
-                    }
-                }
+                let mut found = Vec::new();
+                scan_dir(&p, 0, 1, &mut found);
+                found.sort();
+                out.extend(found);
             }
         }
         return out;
     }
 
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
-    let mut paths = candidate_paths(&base);
-    let tmp = std::env::temp_dir();
-    if tmp != base {
-        paths.extend(candidate_paths(&tmp));
-    }
-    for p in paths {
-        if is_socket(&p) && !out.contains(&p) {
-            out.push(p);
-        }
-    }
-    out
+    discover_socket_paths()
 }
 
 #[allow(dead_code)]
@@ -195,6 +415,13 @@ pub fn resolve_socket_path(config: &DiscordConfig) -> Option<PathBuf> {
 fn is_socket(path: &Path) -> bool {
     std::fs::metadata(path)
         .map(|m| std::os::unix::fs::FileTypeExt::is_socket(&m.file_type()))
+        .unwrap_or(false)
+}
+
+fn socket_owned_by_current_user(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path)
+        .map(|m| m.uid() == unsafe { libc::getuid() })
         .unwrap_or(false)
 }
 
@@ -282,6 +509,33 @@ fn read_frame(stream: &mut UnixStream) -> Option<(u32, Value)> {
 
 fn write_frame(stream: &mut UnixStream, opcode: u32, payload: &Value) -> std::io::Result<()> {
     stream.write_all(&encode_frame(opcode, payload))
+}
+
+/// Soketin gerçek bir Discord RPC uç noktası olduğunu el sıkışmayla doğrular.
+/// Presence'a dokunmaz; yalnızca READY yanıtını ve kullanıcı adını döndürür.
+pub fn test_socket(path: &Path) -> Result<String, String> {
+    let mut stream = UnixStream::connect(path).map_err(|e| format!("Sokete bağlanamadı: {e}"))?;
+    let _ = stream.set_read_timeout(Some(READY_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(READY_TIMEOUT));
+    write_frame(&mut stream, 0, &json!({ "v": 1, "client_id": CLIENT_ID }))
+        .map_err(|e| format!("El sıkışma gönderilemedi: {e}"))?;
+
+    let (_, hello) = read_frame(&mut stream)
+        .ok_or_else(|| "Yanıt alınamadı (soket bayat olabilir)".to_string())?;
+    if hello["evt"].as_str() != Some("READY") {
+        let message = hello["data"]["message"]
+            .as_str()
+            .or_else(|| hello["message"].as_str())
+            .unwrap_or("READY alınamadı");
+        return Err(format!("RPC reddetti: {message}"));
+    }
+
+    Ok(hello["data"]["user"]["global_name"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| hello["data"]["user"]["username"].as_str())
+        .unwrap_or("")
+        .to_string())
 }
 
 /// Tek bir Discord bağlantısı: yazma tarafı kilitli, okuma/PING/PONG ayrı
@@ -545,25 +799,158 @@ mod tests {
     }
 
     #[test]
-    fn candidate_paths_cover_flatpak_and_snap() {
-        let paths = candidate_paths(Path::new("/run/user/1000"));
-        let text: Vec<String> = paths
+    fn rpc_socket_name_matches_schema_only() {
+        assert!(is_rpc_socket_name("discord-ipc-0"));
+        assert!(is_rpc_socket_name("discord-ipc-12"));
+        assert!(!is_rpc_socket_name("discord-ipc-"));
+        assert!(!is_rpc_socket_name("discord-ipc-x"));
+        assert!(!is_rpc_socket_name("discord-ipc-0.sock"));
+        assert!(!is_rpc_socket_name("something-else"));
+    }
+
+    #[test]
+    fn flatpak_and_snap_app_ids_are_classified() {
+        assert_eq!(
+            app_id_from_path(Path::new(
+                "/run/user/1000/.flatpak/org.equicord.equibop/xdg-run/discord-ipc-0"
+            ))
+            .as_deref(),
+            Some("org.equicord.equibop")
+        );
+        assert_eq!(
+            app_id_from_path(Path::new(
+                "/run/user/1000/app/dev.vencord.Vesktop/discord-ipc-0"
+            ))
+            .as_deref(),
+            Some("dev.vencord.Vesktop")
+        );
+        assert_eq!(
+            app_id_from_path(Path::new("/run/user/1000/snap.discord/discord-ipc-0")).as_deref(),
+            Some("snap.discord")
+        );
+        assert_eq!(
+            app_id_from_path(Path::new("/run/user/1000/discord-ipc-0")),
+            None
+        );
+    }
+
+    #[test]
+    fn discovery_finds_any_client_layout() {
+        let root = temp_dir("discovery-layouts");
+        let layouts = [
+            ".flatpak/org.equicord.equibop/xdg-run",
+            "app/dev.vencord.Vesktop",
+            "snap.discord",
+            "custom-client/rpc",
+        ];
+        let mut listeners = Vec::new();
+        for (i, layout) in layouts.iter().enumerate() {
+            let dir = root.join(layout);
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(format!("discord-ipc-{i}"));
+            listeners.push((path.clone(), UnixListener::bind(&path).unwrap()));
+        }
+        let native = root.join("discord-ipc-9");
+        listeners.push((native.clone(), UnixListener::bind(&native).unwrap()));
+
+        let ignored_dir = root.join("ignored");
+        std::fs::create_dir_all(&ignored_dir).unwrap();
+        std::fs::write(ignored_dir.join("discord-ipc-0"), b"not a socket").unwrap();
+        let wrong_name = root.join("wrong-name.sock");
+        let _wrong_listener = UnixListener::bind(&wrong_name).unwrap();
+
+        let found = discover_sockets_in(std::slice::from_ref(&root));
+        let paths: Vec<PathBuf> = found.iter().map(|c| c.path.clone()).collect();
+        for (path, _) in &listeners {
+            assert!(paths.contains(path), "keşfedilemedi: {}", path.display());
+        }
+        assert!(!paths.contains(&ignored_dir.join("discord-ipc-0")));
+        assert!(!paths.contains(&wrong_name));
+        assert!(found.iter().all(|c| c.live), "tüm soketler canlı olmalı");
+
+        let flatpak = found
             .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        assert!(text.iter().any(|p| p.ends_with("/discord-ipc-0")));
-        assert!(text
+            .find(|c| c.path == listeners[0].0)
+            .expect("flatpak soketi");
+        assert_eq!(flatpak.app_id.as_deref(), Some("org.equicord.equibop"));
+        assert_eq!(flatpak.client, "Equibop");
+        assert!(flatpak.display_label().contains("Equibop"));
+        assert!(flatpak.display_label().contains("canlı"));
+
+        let custom = found
             .iter()
-            .any(|p| p.contains("/app/com.discordapp.Discord/discord-ipc-0")));
-        assert!(text
-            .iter()
-            .any(|p| p.contains("/snap.discord/discord-ipc-0")));
-        assert!(text
-            .iter()
-            .any(|p| p.contains("/.flatpak/dev.vencord.Vesktop/xdg-run/discord-ipc-0")));
-        assert!(text
-            .iter()
-            .any(|p| p.contains("/.flatpak/com.discordapp.Discord/xdg-run/discord-ipc-0")));
+            .find(|c| c.path == listeners[3].0)
+            .expect("bilinmeyen istemci soketi");
+        assert_eq!(custom.app_id, None);
+
+        drop(listeners);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn discovery_marks_stale_sockets() {
+        let root = temp_dir("discovery-stale");
+        let dir = root.join(".flatpak/com.discordapp.Discord/xdg-run");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("discord-ipc-0");
+        {
+            let _listener = UnixListener::bind(&path).unwrap();
+        }
+        let found = discover_sockets_in(std::slice::from_ref(&root));
+        let stale = found.iter().find(|c| c.path == path).expect("bayat soket");
+        assert!(!stale.live);
+        assert!(stale.display_label().contains("bayat"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn discovery_dedupes_symlinked_sockets() {
+        let root = temp_dir("discovery-symlink");
+        let real_dir = root.join("real");
+        let alias_dir = root.join("alias");
+        std::fs::create_dir_all(&real_dir).unwrap();
+        std::fs::create_dir_all(&alias_dir).unwrap();
+        let real = real_dir.join("discord-ipc-0");
+        let _listener = UnixListener::bind(&real).unwrap();
+        std::os::unix::fs::symlink(&real, alias_dir.join("discord-ipc-0")).unwrap();
+
+        let found = discover_sockets_in(std::slice::from_ref(&root));
+        assert_eq!(found.len(), 1, "symlink kopyası tekilleştirilmeli");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn test_socket_reports_ready_user() {
+        let dir = temp_dir("test-socket-ready");
+        let path = dir.join("discord-ipc-0");
+        let listener = UnixListener::bind(&path).unwrap();
+        let fake = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (op, hello) = read_frame(&mut stream).unwrap();
+            assert_eq!(op, 0);
+            assert_eq!(hello["client_id"], CLIENT_ID);
+            write_frame(
+                &mut stream,
+                1,
+                &json!({
+                    "cmd": "DISPATCH",
+                    "evt": "READY",
+                    "data": { "user": { "username": "tester", "global_name": "Test Kullanıcı" } }
+                }),
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+        });
+        assert_eq!(test_socket(&path).unwrap(), "Test Kullanıcı");
+        fake.join().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_socket_rejects_missing_path() {
+        let dir = temp_dir("test-socket-missing");
+        assert!(test_socket(&dir.join("discord-ipc-0")).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -786,7 +1173,14 @@ mod tests {
     #[test]
     #[ignore]
     fn live_discord_socket_is_detected() {
-        let found = resolve_socket_path(&DiscordConfig::default());
-        assert!(found.is_some(), "Discord IPC soketi bulunamadı");
+        let candidates = discover_sockets();
+        assert!(!candidates.is_empty(), "Discord IPC soketi bulunamadı");
+        let live = candidates
+            .iter()
+            .find(|c| c.live)
+            .expect("canlı Discord IPC soketi bulunamadı");
+        println!("canlı soket: {}", live.display_label());
+        let user = test_socket(&live.path).expect("RPC el sıkışması başarısız");
+        println!("RPC kullanıcısı: {user}");
     }
 }

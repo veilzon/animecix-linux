@@ -505,6 +505,54 @@ impl HistoryView {
     }
 }
 
+fn socket_combo_labels(candidates: &[crate::discord_rpc::SocketCandidate]) -> Vec<String> {
+    let mut labels = vec![
+        "Otomatik (ilk canlı soket)".to_string(),
+        "Elle girilen yol".to_string(),
+    ];
+    labels.extend(candidates.iter().map(|c| c.display_label()));
+    labels
+}
+
+fn socket_combo_index(path: &str, candidates: &[crate::discord_rpc::SocketCandidate]) -> u32 {
+    let path = path.trim();
+    if path.is_empty() {
+        return 0;
+    }
+    candidates
+        .iter()
+        .position(|c| c.path.to_string_lossy().as_ref() == path)
+        .map(|i| (i + 2) as u32)
+        .unwrap_or(1)
+}
+
+fn socket_status_text(path: &str, candidates: &[crate::discord_rpc::SocketCandidate]) -> String {
+    let path = path.trim();
+    if path.is_empty() {
+        return match candidates.iter().find(|c| c.live) {
+            Some(c) => format!("Otomatik: {} seçilecek", c.display_label()),
+            None if candidates.is_empty() => {
+                "Soket bulunamadı. Discord/Equibop açık mı?".to_string()
+            }
+            None => "Canlı soket yok; bulunan soketler bayat.".to_string(),
+        };
+    }
+    match candidates
+        .iter()
+        .find(|c| c.path.to_string_lossy().as_ref() == path)
+    {
+        Some(c) if c.live => format!("Seçili: {}", c.display_label()),
+        Some(c) => format!("Seçili: {} — soket dinlemiyor", c.display_label()),
+        None => "Bu yol keşif listesinde yok; Test Et ile doğrula.".to_string(),
+    }
+}
+
+fn refresh_socket_combo(combo: &adw::ComboRow, candidates: &[crate::discord_rpc::SocketCandidate]) {
+    let labels = socket_combo_labels(candidates);
+    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    combo.set_model(Some(&gtk::StringList::new(&refs)));
+}
+
 pub struct SettingsView;
 
 impl SettingsView {
@@ -779,19 +827,62 @@ impl SettingsView {
         );
         discord_group.add(&discord_row);
 
+        let saved_socket = settings.discord_rpc_socket.clone().unwrap_or_default();
+        let socket_candidates = Rc::new(RefCell::new(crate::discord_rpc::discover_sockets()));
+        let socket_combo_guard = Rc::new(std::cell::Cell::new(false));
+
+        let discord_combo_row = adw::ComboRow::new();
+        discord_combo_row.set_title("Bulunan RPC Soketleri");
+        discord_combo_row.set_subtitle(
+            "Sistemdeki discord-ipc soketleri; istemci adı ve canlı/bayat durumu ile listelenir.",
+        );
+        refresh_socket_combo(&discord_combo_row, &socket_candidates.borrow());
+        discord_combo_row.set_selected(socket_combo_index(
+            &saved_socket,
+            &socket_candidates.borrow(),
+        ));
+        discord_combo_row.set_sensitive(settings.discord_rpc_enabled);
+        discord_group.add(&discord_combo_row);
+
+        let discord_refresh_row = adw::ActionRow::new();
+        discord_refresh_row.set_title("Soket Listesini Güncelle");
+        discord_refresh_row
+            .set_subtitle("İstemciyi açtıktan veya kapattıktan sonra listeyi güncelle.");
+        let discord_refresh_btn = gtk::Button::with_label("Yeniden Tara");
+        discord_refresh_btn.add_css_class("flat");
+        discord_refresh_btn.add_css_class("pill");
+        discord_refresh_btn.set_valign(gtk::Align::Center);
+        discord_refresh_btn.set_sensitive(settings.discord_rpc_enabled);
+        discord_refresh_row.add_suffix(&discord_refresh_btn);
+        discord_group.add(&discord_refresh_row);
+
         let discord_socket_row = adw::ActionRow::new();
-        discord_socket_row.set_title("Discord Socket Yolu");
+        discord_socket_row.set_title("Elle Soket Yolu");
         discord_socket_row.set_subtitle(
-            "Boş bırakırsan otomatik bulunur (Flatpak/Snap dahil). Yolu yazıp Enter'a bas.",
+            "Listede yoksa tam yolu yazıp Enter'a bas. Boş bırakırsan otomatik seçilir.",
         );
         let discord_socket_entry = gtk::Entry::new();
-        discord_socket_entry.set_text(settings.discord_rpc_socket.as_deref().unwrap_or(""));
+        discord_socket_entry.set_text(&saved_socket);
         discord_socket_entry.set_placeholder_text(Some("Otomatik"));
         discord_socket_entry.set_hexpand(true);
         discord_socket_entry.set_width_chars(28);
         discord_socket_entry.set_sensitive(settings.discord_rpc_enabled);
         discord_socket_row.add_suffix(&discord_socket_entry);
         discord_group.add(&discord_socket_row);
+
+        let discord_status_row = adw::ActionRow::new();
+        discord_status_row.set_title("RPC Bağlantı Durumu");
+        discord_status_row.set_subtitle(&socket_status_text(
+            &saved_socket,
+            &socket_candidates.borrow(),
+        ));
+        let discord_test_btn = gtk::Button::with_label("Test Et");
+        discord_test_btn.add_css_class("flat");
+        discord_test_btn.add_css_class("pill");
+        discord_test_btn.set_valign(gtk::Align::Center);
+        discord_test_btn.set_sensitive(settings.discord_rpc_enabled);
+        discord_status_row.add_suffix(&discord_test_btn);
+        discord_group.add(&discord_status_row);
         root.append(&discord_group);
 
         let perf_group = adw::PreferencesGroup::new();
@@ -1244,11 +1335,130 @@ impl SettingsView {
         music_hint_sw.connect_active_notify(move |_| sa5b());
         let sa_discord = save_all.clone();
         discord_sw.connect_active_notify(move |_| sa_discord());
+
+        let combo_entry = discord_socket_entry.clone();
+        let combo_candidates = socket_candidates.clone();
+        let combo_guard = socket_combo_guard.clone();
+        let combo_status = discord_status_row.clone();
+        let combo_save = save_all.clone();
+        discord_combo_row.connect_selected_notify(move |row| {
+            if combo_guard.get() {
+                return;
+            }
+            let selected = row.selected() as usize;
+            if selected == 0 {
+                combo_entry.set_text("");
+                combo_status.set_subtitle(&socket_status_text("", &combo_candidates.borrow()));
+                combo_save();
+            } else if selected >= 2 {
+                let path = combo_candidates
+                    .borrow()
+                    .get(selected - 2)
+                    .map(|c| c.path.to_string_lossy().into_owned());
+                if let Some(path) = path {
+                    combo_entry.set_text(&path);
+                    combo_status
+                        .set_subtitle(&socket_status_text(&path, &combo_candidates.borrow()));
+                    combo_save();
+                }
+            } else if selected == 1 {
+                combo_entry.grab_focus();
+            }
+        });
+
+        let entry_combo = discord_combo_row.clone();
+        let entry_candidates = socket_candidates.clone();
+        let entry_guard = socket_combo_guard.clone();
+        let entry_status = discord_status_row.clone();
         let sa_discord_socket = save_all.clone();
-        discord_socket_entry.connect_activate(move |_| sa_discord_socket());
+        discord_socket_entry.connect_activate(move |entry| {
+            let text = entry.text().trim().to_string();
+            entry_guard.set(true);
+            entry_combo.set_selected(socket_combo_index(&text, &entry_candidates.borrow()));
+            entry_guard.set(false);
+            entry_status.set_subtitle(&socket_status_text(&text, &entry_candidates.borrow()));
+            sa_discord_socket();
+        });
+
+        let refresh_candidates = socket_candidates.clone();
+        let refresh_combo = discord_combo_row.clone();
+        let refresh_entry = discord_socket_entry.clone();
+        let refresh_status = discord_status_row.clone();
+        let refresh_guard = socket_combo_guard.clone();
+        discord_refresh_btn.connect_clicked(move |_| {
+            let found = crate::discord_rpc::discover_sockets();
+            *refresh_candidates.borrow_mut() = found;
+            let text = refresh_entry.text().trim().to_string();
+            refresh_guard.set(true);
+            refresh_socket_combo(&refresh_combo, &refresh_candidates.borrow());
+            refresh_combo.set_selected(socket_combo_index(&text, &refresh_candidates.borrow()));
+            refresh_guard.set(false);
+            refresh_status.set_subtitle(&socket_status_text(&text, &refresh_candidates.borrow()));
+        });
+
+        let test_entry = discord_socket_entry.clone();
+        let test_candidates = socket_candidates.clone();
+        let test_status = discord_status_row.clone();
+        discord_test_btn.connect_clicked(move |_| {
+            let text = test_entry.text().trim().to_string();
+            let path = if text.is_empty() {
+                test_candidates
+                    .borrow()
+                    .iter()
+                    .find(|c| c.live)
+                    .map(|c| c.path.clone())
+            } else {
+                Some(std::path::PathBuf::from(&text))
+            };
+            let Some(path) = path else {
+                test_status.set_subtitle(
+                    "Test edilecek canlı soket yok. Önce istemciyi aç veya yolu gir.",
+                );
+                return;
+            };
+            let shown = path.to_string_lossy().into_owned();
+            test_status.set_subtitle(&format!("Test ediliyor: {shown}"));
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::discord_rpc::test_socket(&path));
+            });
+            let row = test_status.clone();
+            glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+                match rx.try_recv() {
+                    Ok(Ok(user)) => {
+                        let message = if user.is_empty() {
+                            "Bağlantı başarılı (READY alındı)".to_string()
+                        } else {
+                            format!("Bağlantı başarılı — kullanıcı: {user}")
+                        };
+                        row.set_subtitle(&message);
+                        glib::ControlFlow::Break
+                    }
+                    Ok(Err(err)) => {
+                        row.set_subtitle(&format!("Bağlantı hatası: {err}"));
+                        glib::ControlFlow::Break
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        row.set_subtitle("Bağlantı testi yanıt vermedi");
+                        glib::ControlFlow::Break
+                    }
+                }
+            });
+        });
+
         let discord_socket_entry_c = discord_socket_entry.clone();
+        let discord_combo_c = discord_combo_row.clone();
+        let discord_refresh_row_c = discord_refresh_row.clone();
+        let discord_refresh_btn_c = discord_refresh_btn.clone();
+        let discord_test_btn_c = discord_test_btn.clone();
         discord_sw.connect_active_notify(move |sw| {
-            discord_socket_entry_c.set_sensitive(sw.is_active());
+            let on = sw.is_active();
+            discord_socket_entry_c.set_sensitive(on);
+            discord_combo_c.set_sensitive(on);
+            discord_refresh_row_c.set_sensitive(on);
+            discord_refresh_btn_c.set_sensitive(on);
+            discord_test_btn_c.set_sensitive(on);
         });
         let sa5c = save_all.clone();
         play_q_sw.connect_active_notify(move |_| sa5c());
@@ -1801,7 +2011,9 @@ fn row_search_text(w: &gtk::Widget) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{relative_time_label, tr_fold};
+    use super::{
+        relative_time_label, socket_combo_index, socket_combo_labels, socket_status_text, tr_fold,
+    };
 
     #[test]
     fn relative_time_boundaries() {
@@ -1825,6 +2037,51 @@ mod tests {
             "12 ay önce"
         );
         assert_eq!(relative_time_label(now - 86_400 * 365, now), "1 yıl önce");
+    }
+
+    #[test]
+    fn socket_combo_index_maps_auto_manual_and_discovered_paths() {
+        let candidates = vec![
+            crate::discord_rpc::SocketCandidate {
+                path: std::path::PathBuf::from("/run/user/1000/discord-ipc-0"),
+                client: "Discord".into(),
+                app_id: None,
+                process: Some("discord".into()),
+                pid: Some(1),
+                live: true,
+            },
+            crate::discord_rpc::SocketCandidate {
+                path: std::path::PathBuf::from(
+                    "/run/user/1000/.flatpak/org.equicord.equibop/xdg-run/discord-ipc-0",
+                ),
+                client: "Equibop".into(),
+                app_id: Some("org.equicord.equibop".into()),
+                process: Some("equibop".into()),
+                pid: Some(2),
+                live: true,
+            },
+        ];
+        assert_eq!(socket_combo_index("", &candidates), 0);
+        assert_eq!(
+            socket_combo_index("/tmp/custom/discord-ipc-0", &candidates),
+            1
+        );
+        assert_eq!(
+            socket_combo_index(
+                "/run/user/1000/.flatpak/org.equicord.equibop/xdg-run/discord-ipc-0",
+                &candidates
+            ),
+            3
+        );
+        let labels = socket_combo_labels(&candidates);
+        assert_eq!(labels[0], "Otomatik (ilk canlı soket)");
+        assert_eq!(labels[1], "Elle girilen yol");
+        assert!(labels[3].contains("Equibop"));
+        assert!(socket_status_text("", &candidates).contains("Otomatik"));
+        assert!(
+            socket_status_text("/tmp/missing/discord-ipc-0", &candidates)
+                .contains("keşif listesinde")
+        );
     }
 
     #[test]
