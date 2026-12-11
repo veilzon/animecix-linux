@@ -31,7 +31,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **Oynatma geri bildirimi**: Önbellek doluluk çubuğu, oynatma butonunda yükleme dönengeci ve seek sırasında görsel geri bildirim; otomatik sonraki bölümle birlikte outro'yu atlama
 - **Birlikte İzle**: Gömülü oynatıcıda en fazla 4 kişilik senkron oda; host oynatmayı yönetir, misafir oynatma kontrolleri kilitlenir. Yggdrasil (`yggstack`) üzerinden NAT arkasından bağlantı, oda sohbeti ve `V` ile bas-konuş ses; hesap gerekmez
 - **Takip**: Favoriler, sürükle-bırak sıralamalı Maraton, izleme Geçmişi, kaldığın yerden devam; izlendi işaretlenen bölümün ilerleme çubuğu anında dolar
-- **Yayın Takibi**: Takvim yalnızca yayın programını gösterir; bildirim kararı takip edilen yapımların **bölüm listesi** üzerinden verilir. Uygulama açıkken uygulama içi toast, kapalıyken hafif `animecix-calendar` arka plan takipçisi (sistem bildirimi); kaçırılan bildirim uygulama açılınca bir kez gösterilir
+- **Yayın Takibi**: Takvim yalnızca yayın programını gösterir; bildirim kararı takip edilen yapımların **bölüm listesi** üzerinden verilir (15 dk önbellek, **Bölümleri Yenile** düğmesi ve yeni bölümde otomatik tazeleme). Uygulama açıkken uygulama içi toast, kapalıyken hafif `animecix-calendar` arka plan takipçisi (sistem bildirimi); kaçırılan bildirim uygulama açılınca bir kez gösterilir
 - **İstatistikler**: anime/bölüm/süre özeti, en çok izlenenler, sezon dağılımı ve son 8 haftanın izleme ritmi; filmler bölüm sayılmaz, ayrı film sayısı gösterilir
 - **Discord Rich Presence**: Discord'da “Watching” olarak görünür; anime kapağı, bölüm bilgisi, AnimeciX indirme bağlantısı ve Discord üzerinden Birlikte İzle'ye katılma desteklenir. RPC soketleri (`discord-ipc-*`) istemciden bağımsız otomatik bulunur; listeden seçilebilir veya elle yol girilebilir. Varsayılan açık, Ayarlar → Discord'dan kapatılabilir. Discord, özel butonlarla join secret'ı aynı anda kabul etmediği için oda aktifken indirme bağlantısı RPC kartındaki büyük görsel/metin üzerinden açılır
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme; indirilen bölümler listede işaretlenir, sağ tıkla indirilebilir ve normal oynatmada yerel dosyadan öncelikli açılır
@@ -55,6 +55,9 @@ Takvim sayfasındaki arama kutusu başlığı, alternatif adları, bölüm adın
 takip edilen yapımlarda düğme onay ikonuna döner.
 
 - Uygulama açık ve pencere aktifken yeni bölüm **uygulama içi toast** ile bildirilir.
+- Bölüm listesi en fazla 15 dakika önbellekte tutulur; **Bölümleri Yenile**
+  düğmesi önbelleği atlayıp listeyi hemen tazeler. Yeni bölüm algılandığında
+  açık olan bölüm sayfası da otomatik yenilenir.
 - **Ayarlar → Yayın Takibi → Uygulama Kapalıyken Bildir** açıksa hafif
   `animecix-calendar` takipçisi oturum açılışında başlar, takip edilen
   yapımların bölüm listesini denetler ve yeni bölümleri masaüstü bildirimiyle
@@ -82,8 +85,9 @@ gönder. Katılmak için hesap açmak gerekmez.
 
 - **Host otoritesi**: Oynat/duraklat, seek ve bölüm geçişlerini host yönetir.
   Misafirlerde oynatma kontrolleri kilitlidir; oynatıcı host'un konumuna
-  otomatik hizalanır. Host buffer veya seek için beklemez; yavaş misafir
-  güncel konuma atlar.
+  otomatik hizalanır. Host oynatıcıyı kapatınca misafirlerdeki oynatıcı da
+  kapanır. Host buffer veya seek için beklemez; yavaş misafir güncel konuma
+  atlar.
 - **Mesh**: Yggdrasil (`yggstack`) üzerinden host ve misafirler birbirine
   doğrudan bağlanır. Video akışı ağdan geçmez; yalnızca senkron, sohbet ve
   bas-konuş ses taşınır. `yggstack` paketlerin içinde gelir; yardımcı
@@ -164,12 +168,12 @@ libmpv ve bağımlılıkları paketin içinde gelir. Minimal aria2 de paket içi
 ### Debian / Ubuntu (.deb)
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix_1.4.6_amd64.deb` dosyasını indir veya doğrudan:
+`animecix_1.4.7_amd64.deb` dosyasını indir veya doğrudan:
 
-[**animecix_1.4.6_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix_1.4.6_amd64.deb)
+[**animecix_1.4.7_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.7/animecix_1.4.7_amd64.deb)
 
 ```bash
-sudo apt install ./animecix_1.4.6_amd64.deb
+sudo apt install ./animecix_1.4.7_amd64.deb
 ```
 
 Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0` ve `aria2`
@@ -199,12 +203,12 @@ sudo dnf upgrade animecix
 #### Doğrudan RPM
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix-1.4.6-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
+`animecix-1.4.7-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
 
-[**animecix-1.4.6-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix-1.4.6-1.fc40.x86_64.rpm)
+[**animecix-1.4.7-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.7/animecix-1.4.7-1.fc40.x86_64.rpm)
 
 ```bash
-sudo dnf install ./animecix-1.4.6-1.fc40.x86_64.rpm
+sudo dnf install ./animecix-1.4.7-1.fc40.x86_64.rpm
 ```
 
 Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita` ve `aria2`

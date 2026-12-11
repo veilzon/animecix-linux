@@ -1,4 +1,20 @@
-# Changelog — v1.4.6 (güncel sürüm notları)
+# Changelog — v1.4.7 (güncel sürüm notları)
+
+- **Birlikte İzle senkronu:** Misafir oynatıcı artık host oynarken otomatik
+  başlar. Pause/play otoritesi host'ta kalır; seek sonrası yeniden bufferlanma
+  kısa hız düzeltmesiyle kapatılır ve 3 saniyelik seek döngüsü oluşmaz.
+- **Birlikte İzle kapatma:** Host oynatıcıyı kapatınca veya odadan ayrılınca
+  misafirlerdeki oynatıcı da kapanır.
+- **Bölüm listesi:** Liste en fazla 15 dakika önbellekte tutulur; yeni
+  **Bölümleri Yenile** düğmesi önbelleği atlar. Yeni bölüm algılandığında açık
+  bölüm sayfası ve takip bildirimi otomatik tazelenir.
+- **Arch güncellemesi:** Paket dosyası çakışması hatalarında uygulama artık
+  bunun AnimeciX kaynaklı olmadığını ve çakışan paketin nasıl bulunacağını
+  açıklar.
+- **AppImage ses:** Minimal libmpv derlemesine ALSA çıkışı ve AC3/E-AC3/DTS/
+  TrueHD/PCM ses decoderları eklendi; `--check-libmpv` AO listesini gösterir.
+
+# Changelog — v1.4.6
 
 - **Birlikte İzle:** Gömülü oynatıcıda en fazla 4 kişilik senkron odalar.
   Host oynatmayı yönetir; misafirlerde oynat/duraklat, seek ve bölüm

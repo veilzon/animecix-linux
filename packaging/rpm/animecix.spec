@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.4.6
+Version:        1.4.7
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -119,6 +119,13 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Fri Dec 11 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.7-1
+- AnimeciX 1.4.7 COPR paketi
+- Birlikte Izle misafir oynatma, ses ve host kapatma duzeltmeleri
+- Bolum listesi 15 dk onbellek, yenile dugmesi ve otomatik tazeleme
+- AppImage minimal libmpv ALSA ve ek ses decoderlari
+- Arch paket cakismasi icin aciklayici guncelleme hatasi
+
 * Sat Dec 05 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.6-1
 - AnimeciX 1.4.6 COPR paketi
 - Birlikte Izle, HTTP sikistirma ve hizli bolum listeleri
