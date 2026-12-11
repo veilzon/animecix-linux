@@ -31,12 +31,24 @@ mkdir -p "$SRC" "$PREFIX"
 rm -rf "$DEST/build-ffmpeg" "$DEST/build-mpv"
 
 echo "==> ffmpeg $FFMPEG_VER indiriliyor"
-if [ ! -f "$SRC/ffmpeg-$FFMPEG_VER.tar.xz" ]; then
-    curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" \
-        -o "$SRC/ffmpeg-$FFMPEG_VER.tar.xz"
-fi
-if [ ! -d "$SRC/ffmpeg-$FFMPEG_VER" ]; then
-    tar -xf "$SRC/ffmpeg-$FFMPEG_VER.tar.xz" -C "$SRC"
+# Yarım kalmış/eski bir kaynak ağacı (ör. önceki CI cache'inden) configure
+# içermiyorsa yeniden indir; aksi halde build boş dizinde patlar.
+if [ ! -x "$SRC/ffmpeg-$FFMPEG_VER/configure" ]; then
+    rm -rf "$SRC/ffmpeg-$FFMPEG_VER"
+    if [ ! -f "$SRC/ffmpeg-$FFMPEG_VER.tar.xz" ]; then
+        curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" \
+            -o "$SRC/ffmpeg-$FFMPEG_VER.tar.xz"
+    fi
+    if ! tar -xf "$SRC/ffmpeg-$FFMPEG_VER.tar.xz" -C "$SRC"; then
+        rm -f "$SRC/ffmpeg-$FFMPEG_VER.tar.xz"
+        curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" \
+            -o "$SRC/ffmpeg-$FFMPEG_VER.tar.xz"
+        tar -xf "$SRC/ffmpeg-$FFMPEG_VER.tar.xz" -C "$SRC"
+    fi
+    [ -x "$SRC/ffmpeg-$FFMPEG_VER/configure" ] || {
+        echo "ffmpeg kaynağı eksik: $SRC/ffmpeg-$FFMPEG_VER" >&2
+        exit 1
+    }
 fi
 
 echo "==> ffmpeg minimal derleniyor"
@@ -63,12 +75,22 @@ make install
 popd >/dev/null
 
 echo "==> mpv $MPV_VER indiriliyor"
-if [ ! -f "$SRC/mpv-$MPV_VER.tar.gz" ]; then
-    curl -fsSL "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VER.tar.gz" \
-        -o "$SRC/mpv-$MPV_VER.tar.gz"
-fi
-if [ ! -d "$SRC/mpv-$MPV_VER" ]; then
-    tar -xf "$SRC/mpv-$MPV_VER.tar.gz" -C "$SRC"
+if [ ! -f "$SRC/mpv-$MPV_VER/meson.build" ]; then
+    rm -rf "$SRC/mpv-$MPV_VER"
+    if [ ! -f "$SRC/mpv-$MPV_VER.tar.gz" ]; then
+        curl -fsSL "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VER.tar.gz" \
+            -o "$SRC/mpv-$MPV_VER.tar.gz"
+    fi
+    if ! tar -xf "$SRC/mpv-$MPV_VER.tar.gz" -C "$SRC"; then
+        rm -f "$SRC/mpv-$MPV_VER.tar.gz"
+        curl -fsSL "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VER.tar.gz" \
+            -o "$SRC/mpv-$MPV_VER.tar.gz"
+        tar -xf "$SRC/mpv-$MPV_VER.tar.gz" -C "$SRC"
+    fi
+    [ -f "$SRC/mpv-$MPV_VER/meson.build" ] || {
+        echo "mpv kaynağı eksik: $SRC/mpv-$MPV_VER" >&2
+        exit 1
+    }
 fi
 
 echo "==> libmpv minimal derleniyor"
