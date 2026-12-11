@@ -49,10 +49,10 @@ pushd "$SRC/ffmpeg-$FFMPEG_VER" >/dev/null
     --disable-postproc --disable-everything \
     --enable-protocol=file,http,https,tcp,tls,crypto \
     --enable-demuxer=mov,matroska,mpegts,hls,dash,flv,avi \
-    --enable-decoder=h264,hevc,vp9,libdav1d,aac,opus,vorbis,mp3,flac,ass,subrip,webvtt,movtext,pgssub \
+    --enable-decoder=h264,hevc,vp9,libdav1d,aac,aac_latm,ac3,eac3,dts,truehd,alac,pcm_s16le,pcm_s24le,opus,vorbis,mp3,flac,ass,subrip,webvtt,movtext,pgssub \
     --enable-encoder=png,mjpeg \
     --enable-muxer=image2 \
-    --enable-parser=h264,hevc,vp9,av1,aac,opus,vorbis,flac \
+    --enable-parser=h264,hevc,vp9,av1,aac,ac3,dts,opus,vorbis,flac \
     --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb \
     --enable-filter=aresample,scale,format \
     --enable-swscale --enable-swresample \
@@ -101,7 +101,7 @@ meson setup "$DEST/build-mpv" "$SRC/mpv-$MPV_VER" \
     -Dzimg=disabled \
     -Duchardet=disabled \
     -Dvapoursynth=disabled \
-    -Dalsa=disabled \
+    -Dalsa=enabled \
     -Djack=disabled \
     -Dopenal=disabled \
     -Dsdl2-audio=disabled \

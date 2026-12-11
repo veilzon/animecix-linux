@@ -120,7 +120,7 @@ pub enum Msg {
     Calendar(Result<Vec<api::CalendarDay>, String>),
     FollowEpisodes(Result<Vec<crate::follow_store::CalendarRow>, String>),
     Discover(Result<(Vec<Title>, usize, u32), String>),
-    Eps(u64, Title, Result<Vec<Episode>, String>),
+    Eps(u64, Title, Result<Vec<Episode>, String>, bool),
     Play(Title, Episode, Result<PlaySources, String>),
     PlayLocal {
         title: Title,
@@ -1016,7 +1016,14 @@ impl App {
         {
             let rpc_close = app_inst.discord_rpc.clone();
             let player_close = app_inst.player.clone();
+            let room_close = app_inst.room.clone();
             app_inst.window.connect_close_request(move |_| {
+                {
+                    let mut room = room_close.borrow_mut();
+                    if room.is_host() && room.content.kind == ContentKind::Watching {
+                        room.publish_content(RoomContent::stopped());
+                    }
+                }
                 if let Some(p) = player_close.borrow_mut().take() {
                     p.shutdown();
                 }
@@ -1486,6 +1493,15 @@ impl App {
         let is_player = matches!(page, Page::Player { .. });
         let is_welcome = matches!(page, Page::Welcome);
         if !is_player {
+            // Host oynatıcıdan çıkıyorsa misafirlere açık bir "dur" sinyali
+            // yayınla; sayfa içeriği (Browsing/ChoosingEpisode) tek başına
+            // oynatmayı durdurmak için yeterli değil.
+            {
+                let mut room = self.room.borrow_mut();
+                if room.is_host() && room.content.kind == ContentKind::Watching {
+                    room.publish_content(RoomContent::stopped());
+                }
+            }
             self.shutdown_player();
         }
         self.header_bar.set_visible(!is_player && !is_welcome);
@@ -3791,13 +3807,19 @@ impl App {
                 }
                 Err(e) => self.show_error(&e),
             },
-            Msg::Eps(gen, title, res) => {
+            Msg::Eps(gen, title, res, replace) => {
                 if gen != self.ep_open_gen.get() {
                     return;
                 }
                 self.busy(false);
                 match res {
-                    Ok(eps) => self.show_title_eps(title, eps),
+                    Ok(eps) => {
+                        if replace {
+                            self.replace_title_eps(title, eps);
+                        } else {
+                            self.show_title_eps(title, eps);
+                        }
+                    }
                     Err(e) => self.show_error(&e),
                 }
             }
@@ -4259,6 +4281,7 @@ impl App {
         let events = { self.room.borrow_mut().poll() };
         let had_room_events = !events.is_empty();
         let mut refresh_panel = false;
+        let mut stop_guest = false;
         for event in events {
             match event {
                 crate::watch_party::Event::Me(_)
@@ -4325,10 +4348,20 @@ impl App {
                             std::time::Duration::from_secs(3),
                         );
                     }
+                    if self.room.borrow().is_guest() {
+                        stop_guest = true;
+                    }
                     refresh_panel = true;
                 }
                 _ => {}
             }
+        }
+        // Host oynatmayı durdurdu ya da oda kapandı: misafirde kalan
+        // oynatıcıyı kapat. Sinyal, yeni bir bölüm açılmadan önce
+        // tüketildiği için eski stop yeni oynatmayı öldürmez.
+        let stop_requested = self.room.borrow_mut().take_stop_request();
+        if stop_guest || stop_requested {
+            self.stop_guest_player();
         }
         if refresh_panel {
             self.refresh_room_ui();
@@ -4344,6 +4377,18 @@ impl App {
         }
         if had_room_events || discord_changed {
             self.sync_discord_presence();
+        }
+    }
+
+    /// Misafirde kalan oynatıcıyı kapatır (host durdurdu ya da oda kapandı).
+    fn stop_guest_player(&self) {
+        if !self.room.borrow().is_guest() {
+            return;
+        }
+        let on_player = matches!(self.page_history.borrow().last(), Some(Page::Player { .. }));
+        self.shutdown_player();
+        if on_player {
+            self.go_back();
         }
     }
 
@@ -4765,8 +4810,44 @@ impl App {
                     }
                 }
             }
-            move || Msg::Eps(gen, enriched.clone(), res)
+            move || Msg::Eps(gen, enriched.clone(), res, false)
         });
+    }
+
+    /// Bölümleri cache'i atlayarak yeniler ve mevcut sayfayı yerinde değiştirir.
+    pub fn refresh_episodes(&self, title: Title) {
+        let gen = self.ep_open_gen.get().wrapping_add(1);
+        self.ep_open_gen.set(gen);
+        self.busy(true);
+        self.spawn_quiet(move |c| {
+            let enriched = c.enrich_title(&title);
+            let res = c.episodes_fresh(&enriched);
+            move || Msg::Eps(gen, enriched.clone(), res, true)
+        });
+    }
+
+    /// Yenilenen bölüm listesini geçmişe yeni sayfa eklemeden değiştirir.
+    fn replace_title_eps(&self, title: Title, eps: Vec<Episode>) {
+        let title_id = title.id;
+        let page = if eps.is_empty() || title.is_movie() {
+            Page::Movie { title, eps }
+        } else {
+            Page::Episodes { title, eps }
+        };
+        {
+            let mut st = self.page_history.borrow_mut();
+            let same_title = matches!(
+                st.last(),
+                Some(Page::Episodes { title: t, .. }) | Some(Page::Movie { title: t, .. })
+                    if t.id == title_id
+            );
+            if !same_title {
+                return;
+            }
+            st.pop();
+            push_page_history(&mut st, page.clone());
+        }
+        self.show_page(&page);
     }
 
     /// Tek bölüm indirme akışı: kalite sor + çevirmenleri önden çek.
@@ -4925,7 +5006,12 @@ impl App {
             let mut rows = Vec::new();
             let mut errors = Vec::new();
             for follow in follows.items.iter().filter(|f| f.notify) {
-                match c.follow_episode_rows(follow, now) {
+                let row_res = if manual {
+                    c.follow_episode_rows_fresh(follow, now)
+                } else {
+                    c.follow_episode_rows(follow, now)
+                };
+                match row_res {
                     Ok(mut list) => rows.append(&mut list),
                     Err(e) => errors.push(format!("{}: {e}", follow.name)),
                 }
@@ -4951,8 +5037,12 @@ impl App {
         }
         let now = crate::follow_store::now_secs();
         let active = self.window.is_active();
+        let mut new_titles = Vec::new();
+        let mut new_count = 0usize;
         let (pending, unread) = crate::follow_store::with_ledger_locked(|l| {
-            crate::follow_store::detect_new(&follows, l, rows, now);
+            let report = crate::follow_store::detect_new_report(&follows, l, rows, now);
+            new_titles = report.titles;
+            new_count = report.queued;
             let mut pending = Vec::new();
             if active {
                 pending = crate::follow_store::claim_due(l, now, 3);
@@ -4966,6 +5056,27 @@ impl App {
             (pending, unread)
         })
         .unwrap_or_default();
+        // Yeni bölüm çıkan yapıların bölüm cache'ini düşür; sayfa açıksa
+        // listeyi hemen yerinde tazele.
+        if new_count > 0 {
+            eprintln!("[WATCH] {new_count} yeni bölüm algılandı");
+        }
+        for tid in &new_titles {
+            self.client.invalidate_episodes_cache(*tid);
+        }
+        if !new_titles.is_empty() {
+            let current = match self.page_history.borrow().last() {
+                Some(Page::Episodes { title, .. }) | Some(Page::Movie { title, .. }) => {
+                    Some(title.clone())
+                }
+                _ => None,
+            };
+            if let Some(title) = current {
+                if new_titles.contains(&title.id) {
+                    self.refresh_episodes(title);
+                }
+            }
+        }
         self.present_follow_claims(pending, unread);
     }
 
@@ -5574,6 +5685,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match v {
+        "1.4.7" => Some((
+            "Yenilikler (v1.4.7)",
+            vec![
+                "Birlikte İzle: Misafir, host oynarken otomatik başlar; 3 saniyelik seek döngüsü ve bölüm sesinin tamamen gitmesi düzeldi.",
+                "Birlikte İzle: Host oynatıcıyı kapatınca veya odadan ayrılınca misafirdeki oynatıcı da kapanır.",
+                "Bölüm listesi: 15 dakikalık önbellek, 'Bölümleri Yenile' düğmesi ve yeni bölüm algılandığında otomatik tazeleme.",
+                "Arch güncelleme çakışmalarında açıklayıcı hata; AppImage minimal libmpv'ye ALSA ve ek ses decoderları.",
+            ],
+        )),
         "1.4.6" => Some((
             "Yenilikler (v1.4.6)",
             vec![

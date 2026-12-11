@@ -660,12 +660,28 @@ pub fn try_gui_active_lock() -> Option<FileLock> {
 
 /// Takvim satırlarından yeni bölümleri tespit eder; ilk görülen sezonda
 /// baseline alır (geçmiş bölümler toplu bildirilmez). `queued` sayısını döner.
+pub struct DetectReport {
+    pub queued: usize,
+    /// Yeni bölüm bulunan takip kimlikleri (bölüm cache'ini tazelemek için).
+    pub titles: Vec<u64>,
+}
+
+#[allow(dead_code)] // Takvim ikilisi ve testler bu sarmalayıcıyı kullanır.
 pub fn detect_new(
     follows: &FollowsFile,
     ledger: &mut Ledger,
     rows: &[CalendarRow],
     now: u64,
 ) -> usize {
+    detect_new_report(follows, ledger, rows, now).queued
+}
+
+pub fn detect_new_report(
+    follows: &FollowsFile,
+    ledger: &mut Ledger,
+    rows: &[CalendarRow],
+    now: u64,
+) -> DetectReport {
     let now_i = now as i64;
     let followed: Vec<&FollowedTitle> = follows.items.iter().filter(|f| f.notify).collect();
 
@@ -694,6 +710,7 @@ pub fn detect_new(
     }
 
     let mut queued = 0usize;
+    let mut queued_titles: Vec<u64> = Vec::new();
     for (title_id, list) in by_follow {
         let key = title_id.to_string();
         let st = ledger.titles.entry(key).or_default();
@@ -754,6 +771,9 @@ pub fn detect_new(
                             in_app_seen: false,
                         });
                         queued += 1;
+                        if !queued_titles.contains(&title_id) {
+                            queued_titles.push(title_id);
+                        }
                     }
                     if max_ep > last {
                         st.seen.insert(season, max_ep);
@@ -764,7 +784,10 @@ pub fn detect_new(
     }
 
     prune(ledger, now);
-    queued
+    DetectReport {
+        queued,
+        titles: queued_titles,
+    }
 }
 
 fn prune(ledger: &mut Ledger, now: u64) {
@@ -1056,6 +1079,29 @@ mod tests {
         );
         assert_eq!(queued, 0);
         assert_eq!(ledger.titles["1"].seen.get(&1), Some(&5));
+    }
+
+    #[test]
+    fn detect_report_lists_titles_with_new_episodes() {
+        let now = 1_800_000_000u64;
+        let mut ledger = Ledger::default();
+        detect_new(
+            &follows(&[1, 2]),
+            &mut ledger,
+            &[
+                row(1, 1, 5, now as i64 - 86_400),
+                row(2, 1, 3, now as i64 - 86_400),
+            ],
+            now,
+        );
+        let report = detect_new_report(
+            &follows(&[1, 2]),
+            &mut ledger,
+            &[row(1, 1, 6, now as i64 - 60), row(2, 1, 3, now as i64 - 60)],
+            now,
+        );
+        assert_eq!(report.queued, 1);
+        assert_eq!(report.titles, vec![1]);
     }
 
     #[test]

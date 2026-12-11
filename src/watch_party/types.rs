@@ -66,6 +66,8 @@ pub enum SyncAction {
     Pause,
     Play,
     Seek(f64),
+    /// Küçük/orta kaymayı seek atmadan kapatmak için geçici hız.
+    SetSpeed(f64),
 }
 
 /// Host'un o an ne yaptığı. Oda paneli ve misafir yönlendirmesi için.
@@ -149,6 +151,15 @@ impl RoomContent {
             episode: Some(episode),
             episode_name: episode_name.into(),
             updated_ms: crate::watch_party::invite::now_ms(),
+        }
+    }
+
+    /// Host oynatmayı bıraktığında yayınlanan açık durdurma sinyali.
+    pub fn stopped() -> Self {
+        Self {
+            kind: ContentKind::Idle,
+            updated_ms: crate::watch_party::invite::now_ms(),
+            ..Default::default()
         }
     }
 

@@ -9,6 +9,10 @@ pub(crate) const BASE: &str = "https://animecix.tv";
 const TAU: &str = "https://tau-video.xyz";
 const API_TTL_SECS: u64 = 3 * 3600;
 const IMG_TTL_SECS: u64 = 7 * 24 * 3600;
+/// Bölüm listesi en fazla bu kadar bayat olsun; yeni bölüm bildirimi ve
+/// sayfa açılışı aynı pencereyi kullanır.
+const EPISODES_TTL_SECS: u64 = 15 * 60;
+const FOLLOW_EPISODES_TTL_SECS: u64 = EPISODES_TTL_SECS;
 /// Film videoları taramasının üst sınırı (sayfa başı ~15 video).
 const MOVIE_VIDEO_MAX_ITEMS: usize = 600;
 /// Seri bölüm listesi boş dönerse denenen sınırlı film yedeği (2 sayfa).
@@ -2211,6 +2215,37 @@ impl Client {
     }
 
     pub fn episodes(&self, t: &Title) -> Result<Vec<Episode>, String> {
+        self.episodes_with_ttl(t, EPISODES_TTL_SECS)
+    }
+
+    /// Bölüm listesini cache'i atlayarak yeniden çeker ("Bölümleri Yenile").
+    pub fn episodes_fresh(&self, t: &Title) -> Result<Vec<Episode>, String> {
+        self.episodes_with_ttl(t, 0)
+    }
+
+    /// Bir yapının tüm sezon bölüm cache'lerini (bellek + disk) düşürür.
+    /// Yeni bölüm algılandığında sayfa bir sonraki açılışta taze gelsin.
+    pub(crate) fn invalidate_episodes_cache(&self, title_id: u64) {
+        let mem_prefix = format!("ep:{title_id}:");
+        self.cache
+            .lock()
+            .unwrap()
+            .retain(|key, _| !key.starts_with(&mem_prefix));
+        let disk_prefix = format!("ep_{title_id}_");
+        let dir = self.cache_dir.join("api");
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(&disk_prefix) && name.ends_with(".json") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    pub(crate) fn episodes_with_ttl(&self, t: &Title, ttl: u64) -> Result<Vec<Episode>, String> {
         if t.is_movie() {
             return self.movie_episodes(t.id);
         }
@@ -2221,7 +2256,7 @@ impl Client {
             for s in 1..=seasons {
                 handles.push(scope.spawn(move || {
                     let key = format!("ep:{tid}:{s}", tid = t.id);
-                    let d = self.cache_get(&key, 6 * 3600, |http| {
+                    let d = self.cache_get(&key, ttl, |http| {
                         http.get(format!("{BASE}/secure/related-videos"))
                             .header("Accept", "application/json")
                             .query(&[
@@ -2280,6 +2315,24 @@ impl Client {
         follow: &crate::follow_store::FollowedTitle,
         now: u64,
     ) -> Result<Vec<crate::follow_store::CalendarRow>, String> {
+        self.follow_episode_rows_with_ttl(follow, now, FOLLOW_EPISODES_TTL_SECS)
+    }
+
+    /// "Şimdi Kontrol Et": cache'i atlayarak takip listesini denetler.
+    pub(crate) fn follow_episode_rows_fresh(
+        &self,
+        follow: &crate::follow_store::FollowedTitle,
+        now: u64,
+    ) -> Result<Vec<crate::follow_store::CalendarRow>, String> {
+        self.follow_episode_rows_with_ttl(follow, now, 0)
+    }
+
+    fn follow_episode_rows_with_ttl(
+        &self,
+        follow: &crate::follow_store::FollowedTitle,
+        now: u64,
+        ttl: u64,
+    ) -> Result<Vec<crate::follow_store::CalendarRow>, String> {
         let mut title = Title {
             id: follow.title_id,
             name: follow.name.clone(),
@@ -2290,7 +2343,7 @@ impl Client {
         if title.season_count.is_none() {
             title = self.enrich_title(&title);
         }
-        let eps = self.episodes(&title)?;
+        let eps = self.episodes_with_ttl(&title, ttl)?;
         Ok(eps
             .into_iter()
             .map(|e| crate::follow_store::CalendarRow {

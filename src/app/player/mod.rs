@@ -766,6 +766,10 @@ pub fn build(
         b.connect_clicked(move |_| {
             if let Some(st) = weak.upgrade() {
                 let s = st.borrow();
+                if s.guest_lock.get() {
+                    pop.popdown();
+                    return;
+                }
                 if let Some(p) = s.player.as_ref() {
                     p.set_speed(val);
                 }
@@ -1964,7 +1968,13 @@ fn apply_room_sync(st: &Rc<RefCell<PlayerState>>, action: SyncAction) {
     match action {
         SyncAction::Pause => player.set_pause(true),
         SyncAction::Play => player.set_pause(false),
-        SyncAction::Seek(pos) => player.seek_abs(pos.max(0.0)),
+        SyncAction::Seek(pos) => {
+            // Yerel hız oyuncağı misafirde kilitli; yine de seek sonrası
+            // hızın 1.0 olduğundan emin ol.
+            player.set_speed(1.0);
+            player.seek_abs(pos.max(0.0));
+        }
+        SyncAction::SetSpeed(s) => player.set_speed(s.clamp(0.5, 2.0)),
         SyncAction::None => {}
     }
 }
@@ -2140,14 +2150,18 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         Err(_) => return,
     };
     if room.borrow().is_active() {
-        room.borrow_mut().snapshot(PlaybackSnapshot {
-            position: pos,
-            duration: dur,
-            paused,
-            buffering: paused_for_cache,
-            speed: 1.0,
-            episode,
-        });
+        // Henüz medya yokken mpv time-pos 0 döner; bunu kanonik durum gibi
+        // yayınlamak misafiri 0'a çekip gereksiz seek üretir.
+        if !idle && dur > 0.0 {
+            room.borrow_mut().snapshot(PlaybackSnapshot {
+                position: pos,
+                duration: dur,
+                paused,
+                buffering: paused_for_cache,
+                speed: 1.0,
+                episode,
+            });
+        }
         if let Some(action) = room.borrow_mut().take_sync() {
             apply_room_sync(st, action);
         }

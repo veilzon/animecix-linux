@@ -16,8 +16,12 @@ fn run_check_libmpv() -> Result<String, String> {
     let path = loaded.path.clone();
     let label = crate::embed_mpv::loader::version_label(loaded.api_version);
     let api = std::rc::Rc::new(crate::embed_mpv::player::MpvApi::from_loaded(loaded)?);
-    let _player = crate::embed_mpv::player::MpvEmbed::new(api, &[], None)?;
-    Ok(format!("libmpv: {path} (API {label}), başsız mpv hazır"))
+    let player = crate::embed_mpv::player::MpvEmbed::new(api, &[], None)?;
+    let version = player.version();
+    let aos = player.ao_choices();
+    Ok(format!(
+        "libmpv: {path} (API {label}), {version}, AO: {aos}"
+    ))
 }
 
 pub(crate) fn cmd_check_icons() {

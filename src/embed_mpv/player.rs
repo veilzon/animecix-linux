@@ -215,6 +215,16 @@ impl MpvEmbed {
         get_double(&self.api, self.ctx, "volume")
     }
 
+    /// Tanılama: yüklü mpv sürümü.
+    pub fn version(&self) -> String {
+        get_string(&self.api, self.ctx, "mpv-version").unwrap_or_default()
+    }
+
+    /// Tanılama: derlenmiş ses çıkış sürücüleri (pipewire,pulse,alsa...).
+    pub fn ao_choices(&self) -> String {
+        get_string(&self.api, self.ctx, "option-info/ao/choices").unwrap_or_default()
+    }
+
     pub fn set_volume(&self, v: f64) {
         set_prop_double(&self.api, self.ctx, "volume", v.clamp(0.0, 100.0));
     }

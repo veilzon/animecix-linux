@@ -28,6 +28,8 @@ pub struct RoomService {
     audio: Option<AudioEngine>,
     ptt: bool,
     pending_sync: Option<SyncAction>,
+    /// Misafirde host'un "durdur" sinyali bekliyor.
+    stop_requested: bool,
 }
 
 impl RoomService {
@@ -73,6 +75,7 @@ impl RoomService {
         self.mic_error = None;
         self.pending_sync = None;
         self.ptt = false;
+        self.stop_requested = false;
         self.drop_audio();
         self.chat = ChatLog::default();
     }
@@ -168,7 +171,13 @@ impl RoomService {
                     self.unread = true;
                 }
                 Event::Content(content) => {
-                    self.content = content.clone();
+                    if content.updated_ms >= self.content.updated_ms {
+                        let was_watching = self.content.kind == ContentKind::Watching;
+                        if self.guest && was_watching && content.kind != ContentKind::Watching {
+                            self.stop_requested = true;
+                        }
+                        self.content = content.clone();
+                    }
                 }
                 Event::Sync(action) => {
                     self.pending_sync = Some(action.clone());
@@ -212,6 +221,11 @@ impl RoomService {
         self.pending_sync
             .take()
             .filter(|action| !matches!(action, SyncAction::None))
+    }
+
+    /// Host oynatmayı durdurduysa bir kez true döner.
+    pub fn take_stop_request(&mut self) -> bool {
+        std::mem::take(&mut self.stop_requested)
     }
 
     pub fn chat(&mut self, text: &str) {
@@ -394,6 +408,42 @@ mod tests {
             }
         }
         assert!(action.is_some());
+
+        host.leave();
+        guest.leave();
+    }
+
+    #[test]
+    fn guest_stop_request_on_host_stop() {
+        let mut host = RoomService::default();
+        host.create("host");
+        let invite = wait_invite(&mut host);
+        let mut guest = RoomService::default();
+        guest.join(invite, "guest");
+        pump_until(
+            &mut host,
+            &mut guest,
+            |h, g| g.is_active() && g.host.is_some() && h.peers.len() == 1,
+            "katılım",
+        );
+
+        host.publish_content(RoomContent::watching(7, "Test", "tv", 1, 2, "Bölüm 2"));
+        pump_until(
+            &mut host,
+            &mut guest,
+            |_, g| g.content.kind == ContentKind::Watching,
+            "izleme içeriği",
+        );
+
+        host.publish_content(RoomContent::stopped());
+        pump_until(
+            &mut host,
+            &mut guest,
+            |_, g| g.content.kind == ContentKind::Idle && g.stop_requested,
+            "durdurma sinyali",
+        );
+        assert!(guest.take_stop_request());
+        assert!(!guest.take_stop_request());
 
         host.leave();
         guest.leave();

@@ -361,6 +361,28 @@ impl App {
         );
         root.append(&detail_header);
 
+        // Yeni bölümler 6 saatlik cache yüzünden görünmeyebilir; kullanıcıya
+        // cache'i atlayan açık bir yenileme düğmesi ver.
+        {
+            let refresh_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            refresh_bar.set_halign(gtk::Align::End);
+            refresh_bar.set_margin_start(12);
+            refresh_bar.set_margin_end(12);
+            refresh_bar.set_margin_bottom(8);
+            let refresh_btn = gtk::Button::with_label("Bölümleri Yenile");
+            refresh_btn.add_css_class("flat");
+            refresh_btn.set_tooltip_text(Some(
+                "Yeni bölümleri getir (bölüm listesi önbelleği atlanır)",
+            ));
+            let this_refresh = self.clone_ref();
+            let title_refresh = title.clone();
+            refresh_btn.connect_clicked(move |_| {
+                this_refresh.refresh_episodes(title_refresh.clone());
+            });
+            refresh_bar.append(&refresh_btn);
+            root.append(&refresh_bar);
+        }
+
         let settings = self.settings.borrow();
 
         if settings.quick_search_enabled && !self.client.is_quick_search_tip_seen() {

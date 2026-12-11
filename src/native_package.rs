@@ -112,9 +112,28 @@ pub fn update_flatpak() -> Result<(), String> {
     run(&["update-flatpak"]).map(|_| ())
 }
 
+/// pacman dosya çakışması hatasını kullanıcıya anlaşılır bir öneriye çevirir.
+fn arch_conflict_hint(error: &str) -> Option<&'static str> {
+    let lower = error.to_lowercase();
+    let conflict = lower.contains("çakışan dosyalar")
+        || lower.contains("dosya sisteminde mevcut")
+        || lower.contains("conflicting files")
+        || lower.contains("exists in filesystem");
+    conflict.then_some(
+        "Bu bir AnimeciX paket hatası değil: sistemde iki paket aynı dosyaları sahipleniyor. \
+         Terminalde `sudo pacman -Syu` çalıştırıp çakışan paketi kaldır (ör. dnscrypt-proxy / \
+         dnscript-proxy). Önce `pacman -Qo <dosya>` ile sahibini kontrol et; `--overwrite` kullanma.",
+    )
+}
+
 /// Arch paketini pacman deposundan günceller; polkit gerekirse sorar.
 pub fn update_arch() -> Result<(), String> {
-    run(&["update-arch"]).map(|_| ())
+    run(&["update-arch"])
+        .map(|_| ())
+        .map_err(|e| match arch_conflict_hint(&e) {
+            Some(hint) => format!("{e}\n\n{hint}"),
+            None => e,
+        })
 }
 
 #[cfg(test)]
@@ -131,6 +150,18 @@ mod tests {
         assert!(system_package_managed_for(InstallKind::Gentoo));
         assert!(!system_package_managed_for(InstallKind::AppImage));
         assert!(!system_package_managed_for(InstallKind::Unknown));
+    }
+
+    #[test]
+    fn arch_file_conflict_gets_actionable_hint() {
+        let tr = "hata: işlem gerçekleştirilemedi (çakışan dosyalar)\n\
+                  dnscript-proxy: /usr/bin/dnscript-proxy dosya sisteminde mevcut";
+        let hint = arch_conflict_hint(tr).expect("Türkçe çakışma tanınmalı");
+        assert!(hint.contains("AnimeciX"));
+        let en = "error: failed to commit transaction (conflicting files)\n\
+                  foo: /usr/bin/foo exists in filesystem";
+        assert!(arch_conflict_hint(en).is_some());
+        assert!(arch_conflict_hint("ağ hatası").is_none());
     }
 
     #[test]
