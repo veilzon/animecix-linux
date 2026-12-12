@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0005
+Version:        1.5.0.0006
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -119,8 +119,9 @@ fi
 %{_datadir}/animecix
 
 %changelog
-* Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0005-1
-- AnimeciX 1.5.0.0005 COPR paketi
+* Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0006-1
+- AnimeciX 1.5.0.0006 COPR paketi
+- VeilzonSubs klasorlu bucket yolu (K-On!/S2-xx.mkv)
 - VeilzonSubs yeni workers.dev adresi
 - MKV chapter tabanli intro/outro atlama ve offline skip
 - Indirilenler cekmecesi durumu ve toplu silme

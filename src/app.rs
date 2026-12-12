@@ -5995,17 +5995,18 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
-    if v == "1.5.0.0005" {
+    if v == "1.5.0.0006" {
         return Some((
-            "Yenilikler (v1.5.0.0005)",
+            "Yenilikler (v1.5.0.0006)",
             vec![
+                "VeilzonSubs bucket klasör yolu: `K-On!/S2-xx.mkv`; S02E03 dahil bölümlerin 404 sorunu düzeltildi.",
                 "VeilzonSubs yeni adres: veilzonsubs.yasar-123-sevda.workers.dev; eski adres geriye dönük tanınır.",
                 "VeilzonSubs MKV chapter'larından intro/outro atlama; isimli ve konumsal chapter eşlemesi hem gömülü hem harici oynatıcıda çalışır.",
                 "Offline skip: indirilen MKV'de chapter'lar dosyayla gelir; chapter'sız indirmelerde API planı arka planda kaydedilir.",
                 "Yerel oynatma artık skip planı için ağ beklemez; çevrimdışı açılışta 5-30 saniyelik gecikme kaldırıldı.",
                 "İndirilenler: silme sonrası klasör açık/kapalı durumu ve arama metni korunur.",
                 "İndirilenler: seçim modu, tümünü seçme, toplu silme ve silme sırasında spinner eklendi; tamamlanan videolar da diskten silinir.",
-                "Sürüm biçimi dört parçalı 1.5.0.0005 olarak güncellendi.",
+                "Sürüm biçimi dört parçalı 1.5.0.0006 olarak güncellendi.",
             ],
         ));
     }
@@ -6021,7 +6022,7 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
                 "İndirme: 1080p isteği sessizce 720p'ye düşmüyor; kalite doğrulanamazsa net hata veriliyor ve yanlış kalite etiketi yazılmıyor.",
                 "VeilzonSubs indirme: K-On OVA 1080p MKV doğrudan indiriliyor; kaynak indirme listesinde görünüyor, kalite ölçümü atlanıyor.",
                 "Kaynak seçici: VeilzonSubs için 5 yıldız yerine 'Yeni' etiketi ve istemciye özel kaynak açıklaması gösteriliyor.",
-                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0005) olacak.",
+                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0006) olacak.",
             ],
         )),
         "1.4.9" => Some((
@@ -6397,8 +6398,8 @@ mod decide_retry_tests {
     fn changelog_items_accept_four_part_build() {
         let (_, items) = super::changelog_items("1.5.0.0001").expect("1.5.0.0001 notları");
         assert!(!items.is_empty());
-        let (title, items) = super::changelog_items("1.5.0.0005").expect("1.5.0.0005 notları");
-        assert!(title.contains("1.5.0.0005"));
+        let (title, items) = super::changelog_items("1.5.0.0006").expect("1.5.0.0006 notları");
+        assert!(title.contains("1.5.0.0006"));
         assert!(items.iter().any(|i| i.contains("chapter")));
     }
 

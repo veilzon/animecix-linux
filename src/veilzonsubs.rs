@@ -32,6 +32,8 @@ const DEGRADED_TTL: Duration = Duration::from_secs(60);
 
 pub const SERIES_KON_OVA: &str = "k-on-ova";
 pub const SERIES_KON_S2: &str = "k-on-s2";
+/// Bucket içindeki seri klasörü; çoklu anime desteği için.
+pub const SERIES_DIR: &str = "K-On!";
 /// AnimeciX K-On!! kaydı; aynı kayıt 1. ve 2. sezonu taşır.
 pub const KON_ANIMECIX_ID: u64 = 7889;
 /// Kaynak seçicide API fansub'larından ayrılan sentetik kimlik.
@@ -317,9 +319,11 @@ pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
         || name.contains("plan!")
         || name.contains("live house");
     match ep.season {
-        1 if ova || ep.episode == 14 => Some("S1-OVA.mkv".into()),
-        2 if (1..=26).contains(&ep.episode) && !ova => Some(format!("S2-{:02}.mkv", ep.episode)),
-        2 if ova || ep.episode >= 27 => Some("S2-OVA.mkv".into()),
+        1 if ova || ep.episode == 14 => Some(format!("{SERIES_DIR}/S1-OVA.mkv")),
+        2 if (1..=26).contains(&ep.episode) && !ova => {
+            Some(format!("{SERIES_DIR}/S2-{:02}.mkv", ep.episode))
+        }
+        2 if ova || ep.episode >= 27 => Some(format!("{SERIES_DIR}/S2-OVA.mkv")),
         _ => None,
     }
 }
@@ -443,16 +447,18 @@ mod tests {
     fn fixture(count: usize) -> String {
         let mut html = String::from("<html><body>");
         if count >= 1 {
-            html.push_str(r#"<a href="S1-OVA.mkv">S1-OVA.mkv</a>"#);
+            html.push_str(r#"<a href="/K-On%21/S1-OVA.mkv">S1-OVA.mkv</a>"#);
         }
         for n in 1..=26 {
             if n + 1 > count {
                 break;
             }
-            html.push_str(&format!(r#"<a href="S2-{n:02}.mkv">S2-{n:02}.mkv</a>"#));
+            html.push_str(&format!(
+                r#"<a href="/K-On%21/S2-{n:02}.mkv">S2-{n:02}.mkv</a>"#
+            ));
         }
         if count >= 28 {
-            html.push_str(r#"<a href="S2-OVA.mkv">S2-OVA.mkv</a>"#);
+            html.push_str(r#"<a href="/K-On%21/S2-OVA.mkv">S2-OVA.mkv</a>"#);
         }
         html.push_str("</body></html>");
         html
@@ -476,6 +482,11 @@ mod tests {
         assert_eq!(series[1].episodes[0].audio, vec!["ja"]);
         assert_eq!(series[1].episodes[0].subtitles, vec!["tr"]);
         assert!(series[1].episodes[0].stream_url.starts_with(BASE_URL));
+        assert!(
+            series[1].episodes[0].stream_url.contains("/K-On!/"),
+            "katalog klasörü korunmalı: {}",
+            series[1].episodes[0].stream_url
+        );
         assert!(series[1].episodes[0].stream_url.ends_with("/S2-01.mkv"));
     }
 
@@ -526,26 +537,24 @@ mod tests {
         };
         assert_eq!(
             filename_for_episode(&title, &ep(2, 1, "2. Sezon 1. Bölüm")).as_deref(),
-            Some("S2-01.mkv")
+            Some("K-On!/S2-01.mkv")
         );
         assert_eq!(
             filename_for_episode(&title, &ep(2, 26, "2. Sezon 26. Bölüm")).as_deref(),
-            Some("S2-26.mkv")
+            Some("K-On!/S2-26.mkv")
         );
         assert_eq!(
             filename_for_episode(&title, &ep(2, 27, "Plan!")).as_deref(),
-            Some("S2-OVA.mkv")
+            Some("K-On!/S2-OVA.mkv")
         );
         assert_eq!(
             filename_for_episode(&title, &ep(1, 14, "Ova Bölüm")).as_deref(),
-            Some("S1-OVA.mkv")
+            Some("K-On!/S1-OVA.mkv")
         );
         assert!(filename_for_episode(&title, &ep(1, 1, "1. Bölüm")).is_none());
-        assert!(fansub_for_episode(&title, &ep(2, 5, "5. Bölüm"))
-            .unwrap()
-            .mirrors[0]
-            .url
-            .ends_with("/S2-05.mkv"));
+        let fs = fansub_for_episode(&title, &ep(2, 5, "5. Bölüm")).unwrap();
+        assert!(fs.mirrors[0].url.contains("/K-On!/"));
+        assert!(fs.mirrors[0].url.ends_with("/S2-05.mkv"));
     }
 
     #[test]
@@ -560,8 +569,8 @@ mod tests {
         ));
         assert_eq!(STATIC_QUALITY, "1080p");
         assert_eq!(
-            url_for_filename("S2-05.mkv").unwrap(),
-            format!("{BASE_URL}S2-05.mkv")
+            url_for_filename("K-On!/S2-05.mkv").unwrap(),
+            format!("{BASE_URL}K-On!/S2-05.mkv")
         );
     }
 
