@@ -20,11 +20,15 @@ case "${VERSION_BUMP:-patch}" in
     ;;
   major)
     NEW_VER="$((MAJOR + 1)).0.0"
-    [ -n "$BUILD" ] && NEW_VER="$NEW_VER.0001"
+    if [ -n "$BUILD" ] || [ "$OLD_VER" = "1.5.0" ]; then
+        NEW_VER="$NEW_VER.0001"
+    fi
     ;;
   minor)
     NEW_VER="$MAJOR.$((MINOR + 1)).0"
-    [ -n "$BUILD" ] && NEW_VER="$NEW_VER.0001"
+    if [ -n "$BUILD" ] || [ "$OLD_VER" = "1.5.0" ]; then
+        NEW_VER="$NEW_VER.0001"
+    fi
     ;;
   patch|*)
     if [ -n "$BUILD" ]; then
@@ -34,6 +38,9 @@ case "${VERSION_BUMP:-patch}" in
         else
             NEW_VER=$(printf '%s.%s.%s.%04d' "$MAJOR" "$MINOR" "$PATCH" "$NEXT_BUILD")
         fi
+    elif [ "$OLD_VER" = "1.5.0" ]; then
+        # 1.5.0'dan sonraki ilk sürüm dört parçalı seriyi başlatır.
+        NEW_VER="1.5.0.0001"
     else
         NEW_PATCH=$((PATCH + 1))
         if [ "$NEW_PATCH" -gt 9 ]; then

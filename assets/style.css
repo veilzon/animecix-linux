@@ -150,7 +150,6 @@
                     color: @accent_color;
                     font-size: 0.74em;
                     font-weight: 800;
-                    letter-spacing: 0.03em;
                 }
 
                 /* === Tek Seferlik İpucu Kartı === */                .tip-banner {

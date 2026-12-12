@@ -40,6 +40,13 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
 
+      - name: Sürüm etiketi tutarlı
+        run: |
+          set -euo pipefail
+          FILE_VER=$(cat VERSION)
+          echo "tag=$TAG version=$FILE_VER"
+          [ "v$FILE_VER" = "$TAG" ] || { echo "Tag $TAG != VERSION v$FILE_VER"; exit 1; }
+
       - name: Bağımlılıklar
         run: |
           pacman -Syu --noconfirm

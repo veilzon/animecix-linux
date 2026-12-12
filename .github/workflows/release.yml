@@ -66,6 +66,14 @@ jobs:
       - name: Metainfo sürümü (VERSION ile aynı)
         run: python3 packaging/update-metainfo.py --check
 
+      - name: RPM spec sürümü (VERSION ile aynı)
+        run: |
+          set -euo pipefail
+          VER=$(cat VERSION)
+          SPEC=$(grep -m1 '^Version:' packaging/rpm/animecix.spec | awk '{print $2}')
+          echo "VERSION=$VER spec=$SPEC"
+          [ "$VER" = "$SPEC" ] || { echo "VERSION $VER != RPM spec $SPEC"; exit 1; }
+
       - name: Tests
         run: |
           xvfb-run -a cargo test --release --bin animecix -- --test-threads=1

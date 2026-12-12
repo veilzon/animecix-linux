@@ -29,11 +29,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_version_matches_version_source() {
-        let expected = option_env!("ANIMECIX_VERSION")
-            .map(str::to_string)
-            .unwrap_or_else(|| include_str!("../VERSION").trim().to_string());
-        assert_eq!(APP_VERSION, expected);
+    fn app_version_matches_version_file() {
+        // build.rs'in VERSION dosyasını gerçekten okuduğunu doğrular.
+        assert_eq!(APP_VERSION, include_str!("../VERSION").trim());
     }
 
     #[test]

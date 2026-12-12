@@ -284,6 +284,13 @@ impl App {
             );
             return;
         }
+        // Sentetik VeilzonSubs yalnızca açıkça seçildiğinde doğrudan
+        // oynatılır; embed yedek zincirine sokulursa aynı URL iki kez
+        // kuyruğa girer ve 45 sn sabrı uygulanmaz.
+        let rest: Vec<api::FansubInfo> = rest
+            .into_iter()
+            .filter(|f| !crate::veilzonsubs::is_client_source(f))
+            .collect();
         let queue = api::fansub_fallback_order(fs, &rest);
         let title_c = title.clone();
         let ep_c = ep.clone();

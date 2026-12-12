@@ -5348,10 +5348,14 @@ impl App {
             this.spawn(move |c| {
                 let res = c.resolve_movie(title.id).map(|url| {
                     let series = crate::download::sanitize_filename(&title.name);
+                    // Film kaynağı kalite etiketi taşımıyor; istenen kaliteyi
+                    // doğrulanmış gibi yazma. Uzantıyı da URL'den koru.
+                    let label = "en iyi";
+                    let ext = crate::download::media_extension(&url);
                     let dest = dir.join(&series).join(format!(
-                        "{} [{}].mp4",
+                        "{} [{}].{ext}",
                         series,
-                        crate::download::sanitize_filename(&quality)
+                        crate::download::sanitize_filename(label)
                     ));
                     crate::download::DownloadRecord {
                         id: format!("film:{}:{quality}", title.id),
@@ -5362,7 +5366,7 @@ impl App {
                         is_movie: true,
                         ep_name: title.name.clone(),
                         fansub: String::new(),
-                        quality: quality.clone(),
+                        quality: label.to_string(),
                         url,
                         referer: None,
                         dest,
@@ -5864,7 +5868,10 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
-    match v {
+    // Dört parçalı yayınlarda (1.5.0.0001) aynı üç parçalı sürümün notlarını
+    // kullan; aksi halde sürüm notu penceresi sessizce açılmaz.
+    let base: String = v.split('.').take(3).collect::<Vec<_>>().join(".");
+    match base.as_str() {
         "1.5.0" => Some((
             "Yenilikler (v1.5.0)",
             vec![
@@ -6243,6 +6250,12 @@ mod decide_retry_tests {
             "45sn Veilzon tabanından önce vazgeçilmemeli"
         );
         assert!(App::socket_timeout_hit(45, false, 45));
+    }
+
+    #[test]
+    fn changelog_items_accept_four_part_build() {
+        let (_, items) = super::changelog_items("1.5.0.0001").expect("1.5.0.0001 notları");
+        assert!(!items.is_empty());
     }
 
     #[test]

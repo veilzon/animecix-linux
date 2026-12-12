@@ -128,7 +128,7 @@ pub fn episode_filename_ext(
     format!("S{season:02}E{episode:02} - {ep} [{fs}][{q}].{ext}")
 }
 
-fn media_extension(url: &str) -> &'static str {
+pub(crate) fn media_extension(url: &str) -> &'static str {
     let path = url.split('?').next().unwrap_or(url).to_ascii_lowercase();
     if path.ends_with(".mkv") {
         "mkv"
@@ -427,6 +427,7 @@ pub fn resolve_for_download(
     }
 
     let mut last_err = "ayna yok".to_string();
+    let mut unverified: Option<(String, String)> = None;
     for m in &fs.mirrors {
         let declared = crate::api::Client::resolution_from_quality(m.quality.as_deref());
         match client.resolve_mirror_quality_strict(&m.url, quality) {
@@ -436,6 +437,15 @@ pub fn resolve_for_download(
                 } else {
                     label
                 };
+                if actual.is_empty() {
+                    // Tau dışı hostlar (sibnet/streamtape/vudeo) çoğu zaman
+                    // çözünürlük etiketi vermez. İndirmeyi tamamen engelleme;
+                    // yanlış "1080p" yazmak yerine doğrulanamadı olarak işaretle.
+                    if quality != "best" {
+                        unverified.get_or_insert_with(|| (m.host.clone(), url));
+                        continue;
+                    }
+                }
                 if !crate::api::Client::quality_accepts(quality, &actual) {
                     last_err = if actual.is_empty() {
                         format!("{quality} bu aynada doğrulanamıyor ({})", m.host)
@@ -450,6 +460,21 @@ pub fn resolve_for_download(
             }
             Err(e) => last_err = e,
         }
+    }
+    if let Some((host, url)) = unverified {
+        eprintln!(
+            "[DL] {host} kalitesi doğrulanamadı; dosya 'doğrulanamadı' etiketiyle indirilecek"
+        );
+        return Ok(build_record(
+            base_dir,
+            title_id,
+            series,
+            ep,
+            fs,
+            "doğrulanamadı",
+            &url,
+            is_movie,
+        ));
     }
     Err(last_err)
 }
@@ -1076,6 +1101,41 @@ mod tests {
         )
         .expect_err("1080p kaynak 720p isteğine sessizce düşmemeli");
         assert!(err.contains("1080p"), "hata: {err}");
+    }
+
+    #[test]
+    fn unverifiable_mirror_downloads_with_honest_label() {
+        let fs = crate::api::FansubInfo {
+            template_id: 42,
+            name: "Bilinmeyen".into(),
+            rating: 0.0,
+            total_votes: 0,
+            language: "tr".into(),
+            approved_only: true,
+            mirror_count: 1,
+            hosts: vec!["veilzonsubs".into()],
+            mirrors: vec![crate::api::FansubMirror {
+                id: 1,
+                host: "veilzonsubs".into(),
+                url: format!("{}S2-01.mkv", crate::veilzonsubs::BASE_URL),
+                quality: None,
+                approved: true,
+            }],
+        };
+        let rec = resolve_for_download(
+            &crate::api::Client::new(),
+            Path::new("/tmp/x"),
+            crate::veilzonsubs::KON_ANIMECIX_ID,
+            "K-On",
+            &test_ep(),
+            &fs,
+            "1080p",
+            false,
+        )
+        .expect("doğrulanamayan ayna yine indirilebilmeli");
+        assert_eq!(rec.quality, "doğrulanamadı");
+        assert_ne!(rec.quality, "1080p", "yanlış kalite etiketi yazılmamalı");
+        assert!(rec.dest.to_string_lossy().ends_with("[doğrulanamadı].mkv"));
     }
 
     #[test]

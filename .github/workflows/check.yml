@@ -49,8 +49,18 @@ jobs:
       - name: Format check
         run: cargo fmt --all -- --check
 
-      - name: Metainfo sürümü (Cargo.toml ile aynı)
+      - name: Metainfo sürümü (VERSION ile aynı)
         run: python3 packaging/update-metainfo.py --check
+
+      - name: Sürüm kaynakları tutarlı
+        run: |
+          set -euo pipefail
+          VER=$(cat VERSION)
+          CARGO=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
+          SPEC=$(grep -m1 '^Version:' packaging/rpm/animecix.spec | awk '{print $2}')
+          echo "VERSION=$VER Cargo=$CARGO spec=$SPEC"
+          case "$VER" in "$CARGO"|"$CARGO".*) ;; *) echo "VERSION/Cargo uyumsuz"; exit 1;; esac
+          [ "$VER" = "$SPEC" ] || { echo "VERSION $VER != RPM spec $SPEC"; exit 1; }
 
       - name: Clippy (all targets, errors fail)
         run: cargo clippy --release --all-targets --message-format=short 2>&1 | tee /tmp/clippy.log; test ${PIPESTATUS[0]} -eq 0

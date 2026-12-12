@@ -325,7 +325,15 @@ pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
 }
 
 pub fn is_direct_url(url: &str) -> bool {
-    url.starts_with(BASE_URL) || url.contains("serveousercontent.com")
+    if url.starts_with(BASE_URL) {
+        return true;
+    }
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        .is_some_and(|host| {
+            host == "serveousercontent.com" || host.ends_with(".serveousercontent.com")
+        })
 }
 
 /// İstemciye özel sentetik kaynak mı? API fansub'ları bu kimliği kullanmaz.
@@ -531,6 +539,9 @@ mod tests {
     fn direct_url_and_static_quality_are_explicit() {
         assert!(is_direct_url(&format!("{BASE_URL}S2-01.mkv")));
         assert!(!is_direct_url("https://cdn.example/v.mp4"));
+        assert!(!is_direct_url(
+            "https://example.com/?next=https://veilzonsubs-con.serveousercontent.com/"
+        ));
         assert_eq!(STATIC_QUALITY, "1080p");
         assert_eq!(
             url_for_filename("S2-05.mkv").unwrap(),
