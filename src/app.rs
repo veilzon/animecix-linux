@@ -2173,6 +2173,7 @@ impl App {
             return None;
         }
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        section.set_valign(gtk::Align::Start);
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         header.set_valign(gtk::Align::Center);
         let title = gtk::Label::new(Some("Klipler"));
@@ -2187,10 +2188,32 @@ impl App {
 
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        scroller.add_css_class("clip-scroller");
         scroller.set_hexpand(true);
+        scroller.set_vexpand(false);
+        scroller.set_valign(gtk::Align::Start);
         scroller.set_kinetic_scrolling(true);
+        scroller.set_propagate_natural_height(true);
+        scroller.set_max_content_height(362);
+        scroller.set_min_content_height(0);
+        // Mouse ile tutup sürükleme (dokunmatik olmayan masaüstü).
+        let drag = gtk::GestureDrag::new();
+        drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let adj = scroller.hadjustment();
+        let drag_start = Rc::new(Cell::new(0.0));
+        let drag_start_b = drag_start.clone();
+        let adj_b = adj.clone();
+        drag.connect_drag_begin(move |_, _, _| {
+            drag_start_b.set(adj_b.value());
+        });
+        let adj_u = adj.clone();
+        drag.connect_drag_update(move |_, dx, _| {
+            adj_u.set_value(drag_start.get() - dx);
+        });
+        scroller.add_controller(drag);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.set_valign(gtk::Align::Start);
+        row.set_margin_bottom(2);
         for clip in clips.iter().take(20) {
             row.append(&self.create_clip_card(clip));
         }
@@ -2203,9 +2226,14 @@ impl App {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 5);
         card.add_css_class("clip-card");
         card.set_size_request(160, -1);
+        card.set_hexpand(false);
+        card.set_halign(gtk::Align::Start);
         card.set_valign(gtk::Align::Start);
+        card.set_overflow(gtk::Overflow::Hidden);
 
         let overlay = gtk::Overlay::new();
+        overlay.set_size_request(160, 284);
+        overlay.set_overflow(gtk::Overflow::Hidden);
         let image = clip
             .title
             .backdrop
@@ -2219,15 +2247,24 @@ impl App {
         shield.add_css_class("clip-shield");
         shield.set_hexpand(true);
         shield.set_vexpand(true);
+        shield.set_halign(gtk::Align::Fill);
+        shield.set_valign(gtk::Align::Fill);
         shield.set_size_request(160, 284);
         let shield_inner = gtk::Box::new(gtk::Orientation::Vertical, 6);
         shield_inner.set_halign(gtk::Align::Center);
         shield_inner.set_valign(gtk::Align::Center);
+        shield_inner.set_size_request(150, -1);
         let spoiler = gtk::Label::new(Some("⚠  Spoiler olabilir"));
         spoiler.add_css_class("clip-spoiler-label");
+        spoiler.set_wrap(true);
+        spoiler.set_justify(gtk::Justification::Center);
+        spoiler.set_max_width_chars(16);
         shield_inner.append(&spoiler);
         let hint = gtk::Label::new(Some("Göstermek için dokun"));
         hint.add_css_class("dim-label");
+        hint.set_wrap(true);
+        hint.set_justify(gtk::Justification::Center);
+        hint.set_max_width_chars(16);
         shield_inner.append(&hint);
         shield.set_center_widget(Some(&shield_inner));
         if clip.spoiler {
@@ -2243,15 +2280,18 @@ impl App {
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_single_line_mode(true);
         name.set_max_width_chars(22);
+        name.set_width_request(160);
         let user = gtk::Label::new(Some(&format!("@{}", clip.user.name)));
         user.add_css_class("dim-label");
         user.set_xalign(0.0);
         user.set_ellipsize(gtk::pango::EllipsizeMode::End);
         user.set_single_line_mode(true);
         user.set_max_width_chars(22);
+        user.set_width_request(160);
         let meta = gtk::Label::new(Some(&format!("♥ {}   ▶ {}", clip.likes, clip.views)));
         meta.add_css_class("dim-label");
         meta.set_xalign(0.0);
+        meta.set_width_request(160);
         card.append(&overlay);
         card.append(&name);
         card.append(&user);
@@ -5733,6 +5773,7 @@ impl App {
 
     fn fetch_home(&self) {
         self.busy(true);
+        crate::veilzonsubs::prefetch();
         self.spawn(move |c| {
             let res = c.home_lists();
             move || Msg::Cats(res)

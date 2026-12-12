@@ -1,3 +1,13 @@
+# Changelog — v1.4.9
+
+- **VeilzonSubs kaynağı:** K-On! OVA (S1 OVA) ve K-On!! (S2 1–26 + S2 OVA)
+  bölümleri oynatılırken kaynak/fansub seçicide görünür. Sabit yönlendirici
+  üzerinden doğrudan MKV açılır; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS
+  altyazı. Katalog 5 dk cache'li; eksik dosyada “degraded” işaretlenir.
+- **Klipler rafı:** Spoiler katmanı kart sınırlarına kilitlendi, kart
+  genişlikleri eşitlendi ve rafın alt boşluğu azaltıldı. Raf artık fareyle
+  basılı tutup sürüklenerek kaydırılabilir.
+
 # Changelog — v1.4.8 (güncel sürüm notları)
 
 - **Klipler:** Ana sayfaya topluluğun paylaştığı 9:16 klipler için yatay raf

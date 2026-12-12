@@ -631,8 +631,11 @@
 }
 
 /* Klipler rafı */
+.clip-scroller {
+    cursor: grab;
+}
 .clip-card {
-    padding: 4px;
+    padding: 0;
     border-radius: 14px;
     transition: background-color 140ms ease, transform 140ms ease;
 }

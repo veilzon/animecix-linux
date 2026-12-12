@@ -116,6 +116,7 @@ version = "1.4.8"
 dependencies = [
  "aes",
  "aes-gcm",
+ "async-trait",
  "base64",
  "cpal",
  "ctr",
@@ -126,11 +127,14 @@ dependencies = [
  "libadwaita",
  "libc",
  "libloading",
+ "percent-encoding",
+ "regex",
  "reqwest",
  "ring",
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.20",
  "tokio",
  "wreq",
  "wreq-util",
@@ -146,6 +150,17 @@ dependencies = [
  "compression-core",
  "pin-project-lite",
  "tokio",
+]
+
+[[package]]
+name = "async-trait"
+version = "0.1.92"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.3",
 ]
 
 [[package]]

@@ -55,6 +55,19 @@ impl App {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
                 res = c.list_fansubs(title_s.id, ep_s.episode, ep_s.season);
             }
+            // K-On bölümüyse VeilzonSubs'ı kaynak seçiciye ekle. API
+            // ulaşılamasa bile doğrudan MKV kaynağı oynatılabilsin.
+            if let Some(fs) = crate::veilzonsubs::fansub_for_episode(&title_s, &ep_s) {
+                res = match res {
+                    Ok(mut list) => {
+                        if !list.iter().any(|f| f.template_id == fs.template_id) {
+                            list.push(fs);
+                        }
+                        Ok(list)
+                    }
+                    Err(_) => Ok(vec![fs]),
+                };
+            }
             // Liste hâlâ sunucu-korumalıysa best-video yedeğine düş (çeviri seçimsiz oynat).
             let fallback_url = match &res {
                 Err(e) if api::is_server_error(e) => c
@@ -145,6 +158,9 @@ impl App {
         let fansubs_for_rest = fansubs.clone();
         let (qtx, qrx) = std::sync::mpsc::channel::<(i64, String)>();
         for fs in &fansubs {
+            if fs.template_id == crate::veilzonsubs::TEMPLATE_ID {
+                continue;
+            }
             let client = self.client.clone();
             let fs = fs.clone();
             let tx = qtx.clone();
@@ -188,6 +204,11 @@ impl App {
         fs: &api::FansubInfo,
         rest: Vec<api::FansubInfo>,
     ) {
+        // Doğrudan HTTP kaynağı: kalite/mirror çözümü yok, doğrudan oynat.
+        if fs.template_id == crate::veilzonsubs::TEMPLATE_ID {
+            self.play_with_fansub_inner(title, ep, fs, rest, None);
+            return;
+        }
         // Oynatma kalite sorusu AÇIKSA önce kaliteler çözülür, sonra dialog.
         if self.settings.borrow().play_ask_quality {
             let title_c = title.clone();
@@ -229,6 +250,31 @@ impl App {
             "[PLAY-FS] {} S{:02}E{:02} → {} ({:.2}★, {} mirror)",
             title.name, ep.season, ep.episode, fs.name, fs.rating, fs.mirror_count
         );
+        if fs.template_id == crate::veilzonsubs::TEMPLATE_ID {
+            let Some(url) = fs.mirrors.first().map(|m| m.url.clone()) else {
+                self.busy(false);
+                self.ops.error(
+                    "VeilzonSubs",
+                    "Klip adresi bulunamadı.",
+                    std::time::Duration::from_secs(4),
+                );
+                return;
+            };
+            self.busy(false);
+            self.play_candidates(
+                title,
+                ep,
+                std::slice::from_ref(&url),
+                &[],
+                &[],
+                std::slice::from_ref(&fs.name),
+                &[],
+                std::slice::from_ref(fs),
+                fs.template_id,
+                None,
+            );
+            return;
+        }
         let queue = api::fansub_fallback_order(fs, &rest);
         let title_c = title.clone();
         let ep_c = ep.clone();

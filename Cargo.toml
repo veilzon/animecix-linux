@@ -14,10 +14,14 @@ glib = "0.19"
 gdk-pixbuf = "0.19"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+async-trait = "0.1"
+percent-encoding = "2"
+regex = "1"
+thiserror = "2"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "stream", "rustls-tls"] }
 wreq = { version = "=6.0.0-rc.31", features = ["gzip", "brotli", "deflate", "zstd"] }
 wreq-util = { version = "=3.0.0-rc.14", features = ["emulation-compression"] }
-tokio = { version = "1", features = ["rt", "net", "time"] }
+tokio = { version = "1", features = ["rt", "net", "sync", "time"] }
 libc = "0.2.189"
 hmac = "0.12"
 sha2 = "0.10"
