@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.4.8" date="2026-12-12">
+      <description>
+        <p>Klipler: Ana sayfaya topluluğun paylaştığı 9:16 klipler için yatay raf eklendi. Spoiler klipler kapalı açılır; karta tıklayınca klip, gömülü oynatıcıda yalnızca kendi süresi kadar oynatılır. Geçmiş/ilerleme kaydı oluşturmaz.</p>
+      </description>
+    </release>
     <release version="1.4.7" date="2026-12-11">
       <description>
         <p>Birlikte İzle senkronu: Misafir oynatıcı artık host oynarken otomatik başlar. Pause/play otoritesi host'ta kalır; seek sonrası yeniden bufferlanma kısa hız düzeltmesiyle kapatılır ve 3 saniyelik seek döngüsü oluşmaz.</p>

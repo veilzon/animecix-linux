@@ -5820,6 +5820,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match v {
+        "1.4.8" => Some((
+            "Yenilikler (v1.4.8)",
+            vec![
+                "Klipler: Ana sayfada topluluğun paylaştığı 9:16 klipler için yatay raf; spoiler klipler kapalı açılır, uygulama içi oynatıcıda klip süresi kadar oynar.",
+                "Discord: Oda aktifken join presence'ı instance=true ile gönderiliyor; 'Katıl' düğmesi bazı istemcilerde artık görünüyor.",
+                "Birlikte İzle: Oda kapanırken yazma ucu kapatılıyor ve 2 sn timeout uygulanıyor; misafir tarafı takılmadan kapanıyor.",
+                "Klip oynatımı geçmiş/ilerleme kaydı oluşturmaz; bölüm otomatik geçişi ve skip devre dışıdır.",
+            ],
+        )),
         "1.4.7" => Some((
             "Yenilikler (v1.4.7)",
             vec![

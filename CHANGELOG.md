@@ -1,4 +1,4 @@
-# Changelog — v1.5.0
+# Changelog — v1.4.8 (güncel sürüm notları)
 
 - **Klipler:** Ana sayfaya topluluğun paylaştığı 9:16 klipler için yatay raf
   eklendi. Spoiler klipler kapalı açılır; karta tıklayınca klip, gömülü
@@ -7,8 +7,11 @@
 - **Discord Birlikte İzle:** Oda aktifken gönderilen zengin varlık artık
   `instance=true` içeriyor; bazı Discord istemcilerinde görünmeyen “Katıl”
   düğmesi düzeltildi. Join secret üretilemezse nedeni loglanıyor.
+- **Birlikte İzle kapanışı:** `Bye` gönderildikten sonra yazma ucu kapatılıyor
+  ve yazma işlemlerine 2 sn timeout konuyor; oda kapanınca misafir tarafı
+  takılmadan kapanıyor.
 
-# Changelog — v1.4.7 (güncel sürüm notları)
+# Changelog — v1.4.7
 
 - **Birlikte İzle senkronu:** Misafir oynatıcı artık host oynarken otomatik
   başlar. Pause/play otoritesi host'ta kalır; seek sonrası yeniden bufferlanma
