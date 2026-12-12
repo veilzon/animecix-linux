@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0005" date="2026-12-12">
+      <description>
+        <p>Yeni kaynak adresi: VeilzonSubs artık `https://veilzonsubs.yasar-123-sevda.workers.dev/` üzerinden çalışıyor; eski `serveousercontent.com` adresi geriye dönük tanınmaya devam ediyor.</p>
+      </description>
+    </release>
     <release version="1.5.0.0004" date="2026-12-12">
       <description>
         <p>MKV chapter'larından intro/outro: VeilzonSubs dosyalarındaki chapter işaretleri okunuyor; isimli (`Opening/Ending`) veya konumsal (~90 sn OP/ED) eşleme ile intro/outro atlama hem gömülü hem harici oynatıcıda çalışıyor.</p>

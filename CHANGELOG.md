@@ -1,5 +1,6 @@
-# Changelog — v1.5.0.0004 (güncel sürüm notları)
+# Changelog — v1.5.0.0005 (güncel sürüm notları)
 
+- **Yeni kaynak adresi:** VeilzonSubs artık `https://veilzonsubs.yasar-123-sevda.workers.dev/` üzerinden çalışıyor; eski `serveousercontent.com` adresi geriye dönük tanınmaya devam ediyor.
 - **MKV chapter'larından intro/outro:** VeilzonSubs dosyalarındaki chapter
   işaretleri okunuyor; isimli (`Opening/Ending`) veya konumsal (~90 sn OP/ED)
   eşleme ile intro/outro atlama hem gömülü hem harici oynatıcıda çalışıyor.

@@ -18,7 +18,7 @@ use tokio::sync::RwLock;
 
 use crate::api::{Episode as AppEpisode, FansubInfo, FansubMirror, Title};
 
-pub const BASE_URL: &str = "https://veilzonsubs-con.serveousercontent.com/";
+pub const BASE_URL: &str = "https://veilzonsubs.yasar-123-sevda.workers.dev/";
 pub const USER_AGENT: &str = "veilzonsubs-client/1.0";
 pub const EXPECTED_FILES: usize = 28;
 /// VeilzonSubs dosyaları her zaman 1080p HEVC; ölçüm gerekmez.
@@ -332,7 +332,9 @@ pub fn is_direct_url(url: &str) -> bool {
         .ok()
         .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
         .is_some_and(|host| {
-            host == "serveousercontent.com" || host.ends_with(".serveousercontent.com")
+            host == "veilzonsubs.yasar-123-sevda.workers.dev"
+                || host == "serveousercontent.com"
+                || host.ends_with(".serveousercontent.com")
         })
 }
 
@@ -490,6 +492,17 @@ mod tests {
     }
 
     #[test]
+    fn absolute_worker_links_join_to_base() {
+        let html = r#"<a href="/S2-01.mkv">S2-01.mkv</a>"#;
+        let (series, count) = parse_catalog(html, &base()).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            series[0].episodes[0].stream_url,
+            format!("{BASE_URL}S2-01.mkv")
+        );
+    }
+
+    #[test]
     fn degraded_count_is_visible_to_caller() {
         let (_, count) = parse_catalog(&fixture(10), &base()).unwrap();
         assert_ne!(count, EXPECTED_FILES);
@@ -538,9 +551,12 @@ mod tests {
     #[test]
     fn direct_url_and_static_quality_are_explicit() {
         assert!(is_direct_url(&format!("{BASE_URL}S2-01.mkv")));
+        assert!(is_direct_url(
+            "https://veilzonsubs-con.serveousercontent.com/S2-01.mkv"
+        ));
         assert!(!is_direct_url("https://cdn.example/v.mp4"));
         assert!(!is_direct_url(
-            "https://example.com/?next=https://veilzonsubs-con.serveousercontent.com/"
+            "https://example.com/?next=https://veilzonsubs.yasar-123-sevda.workers.dev/"
         ));
         assert_eq!(STATIC_QUALITY, "1080p");
         assert_eq!(

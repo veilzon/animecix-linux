@@ -6026,12 +6026,16 @@ mod tests {
     #[test]
     fn direct_veilzon_url_passes_through_resolver() {
         let client = super::Client::new();
-        let url = "https://veilzonsubs-con.serveousercontent.com/S2-01.mkv";
-        let (label, resolved) = client
-            .resolve_mirror_quality_strict(url, "1080p")
-            .expect("doğrudan URL çözülmeli");
-        assert!(label.is_empty());
-        assert_eq!(resolved, url);
+        for url in [
+            format!("{}S2-01.mkv", crate::veilzonsubs::BASE_URL),
+            "https://veilzonsubs-con.serveousercontent.com/S2-01.mkv".to_string(),
+        ] {
+            let (label, resolved) = client
+                .resolve_mirror_quality_strict(&url, "1080p")
+                .expect("doğrudan URL çözülmeli");
+            assert!(label.is_empty());
+            assert_eq!(resolved, url);
+        }
     }
 
     #[test]

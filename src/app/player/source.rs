@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn veilzon_direct_gets_longer_floor() {
-        let url = "https://veilzonsubs-con.serveousercontent.com/S2-01.mkv";
+        let url = "https://veilzonsubs.yasar-123-sevda.workers.dev/S2-01.mkv";
         assert!(is_veilzon_direct(url));
         assert_eq!(wait_secs_for_url(20, url), 45);
         assert_eq!(wait_secs_for_url(90, url), 90);
