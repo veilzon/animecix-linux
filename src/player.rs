@@ -2,6 +2,32 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
+pub fn query_mpv_json(sock: &str, prop: &str) -> Option<serde_json::Value> {
+    let mut stream = UnixStream::connect(sock).ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(600)))
+        .ok();
+    stream
+        .set_write_timeout(Some(Duration::from_millis(400)))
+        .ok();
+    let cmd = format!("{{\"command\":[\"get_property\",\"{prop}\"]}}\n");
+    stream.write_all(cmd.as_bytes()).ok()?;
+    let mut buf = vec![0u8; 8192];
+    let n = stream.read(&mut buf).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&buf[..n]).ok()?;
+    (v["error"].as_str() == Some("success")).then(|| v["data"].clone())
+}
+
+pub fn query_mpv_chapters(sock: &str, duration: f64) -> Vec<crate::skip::ChapterMark> {
+    let Some(data) = query_mpv_json(sock, "chapter-list") else {
+        return Vec::new();
+    };
+    let Ok(raw) = serde_json::to_string(&data) else {
+        return Vec::new();
+    };
+    crate::skip::chapters_from_mpv_json(&raw, duration)
+}
+
 pub fn query_mpv_prop(sock: &str, prop: &str) -> Option<f64> {
     let mut stream = UnixStream::connect(sock).ok()?;
     stream

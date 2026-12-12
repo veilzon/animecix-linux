@@ -83,6 +83,7 @@ mod tests {
             total: 100,
             have: 100,
             status,
+            skip: None,
         }
     }
 

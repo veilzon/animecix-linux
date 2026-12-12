@@ -44,6 +44,31 @@ pub const MPV_FORMAT_STRING: c_int = 1;
 pub const MPV_FORMAT_FLAG: c_int = 3;
 pub const MPV_FORMAT_INT64: c_int = 4;
 pub const MPV_FORMAT_DOUBLE: c_int = 5;
+pub const MPV_FORMAT_NODE: c_int = 6;
+pub const MPV_FORMAT_NODE_ARRAY: c_int = 7;
+pub const MPV_FORMAT_NODE_MAP: c_int = 8;
+
+#[repr(C)]
+pub struct mpv_node {
+    pub u: mpv_node_union,
+    pub format: c_int,
+}
+
+#[repr(C)]
+pub union mpv_node_union {
+    pub string: *mut c_char,
+    pub flag: c_int,
+    pub int64: i64,
+    pub double_: f64,
+    pub list: *mut mpv_node_list,
+}
+
+#[repr(C)]
+pub struct mpv_node_list {
+    pub num: c_int,
+    pub values: *mut mpv_node,
+    pub keys: *mut *mut c_char,
+}
 
 pub const MPV_RENDER_API_TYPE_OPENGL: &[u8] = b"opengl\0";
 
@@ -61,6 +86,7 @@ pub struct MpvFunctions {
         unsafe extern "C" fn(*mut mpv_handle, *const c_char, c_int, *mut c_void) -> c_int,
     pub mpv_command: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int,
     pub mpv_free: unsafe extern "C" fn(*mut c_void),
+    pub mpv_free_node_contents: unsafe extern "C" fn(*mut mpv_node),
     pub mpv_render_context_create: unsafe extern "C" fn(
         *mut *mut mpv_render_context,
         *mut mpv_handle,

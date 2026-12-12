@@ -653,6 +653,7 @@ mod tests {
             total: 10,
             have: 5,
             status,
+            skip: None,
         }
     }
 

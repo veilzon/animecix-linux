@@ -1,4 +1,20 @@
-# Changelog — v1.5.0 (güncel sürüm notları)
+# Changelog — v1.5.0.0004 (güncel sürüm notları)
+
+- **MKV chapter'larından intro/outro:** VeilzonSubs dosyalarındaki chapter
+  işaretleri okunuyor; isimli (`Opening/Ending`) veya konumsal (~90 sn OP/ED)
+  eşleme ile intro/outro atlama hem gömülü hem harici oynatıcıda çalışıyor.
+- **Offline skip:** İndirilen MKV'lerde chapter'lar dosyayla birlikte
+  geldiği için çevrimdışı da intro/outro çalışıyor. Chapter'sız indirmeler
+  için API planı arka planda kaydediliyor; yerel oynatma artık skip planı
+  için ağ beklemiyor.
+- **İndirilenler çekmecesi:** Silme sonrası klasör açık/kapalı durumu ve
+  arama metni korunuyor; çekmece kapanmıyor.
+- **Toplu silme:** İndirilenlerde seçim modu, tümünü seçme ve seçilenleri
+  silme eklendi. Silme sırasında spinner gösteriliyor; tamamlanmış video
+  dosyaları da diskten kaldırılıyor.
+- **Sürüm:** Dört parçalı sürüm biçimi `1.5.0.0004` ile devam ediyor.
+
+# Changelog — v1.5.0
 
 - **Kaynak sabrı:** Gömülü oynatıcı artık ilk açılışta ayarı 8 saniyeye
   kırpmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye
@@ -16,7 +32,7 @@
   gösteriliyor; üzerine gelince kaynağın yalnızca bu istemcide bulunduğu ve
   geliştirici tarafından hazırlandığı açıklanıyor.
 - **Sürüm altyapısı:** 1.5.0'dan sonraki sürümler dört parçalı olacak
-  (`1.5.0.0001`); `VERSION` dosyası ve derleme zamanı enjeksiyonu eklendi.
+  (`1.5.0.0004`); `VERSION` dosyası ve derleme zamanı enjeksiyonu eklendi.
 
 # Changelog — v1.4.9
 

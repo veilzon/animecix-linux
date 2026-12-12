@@ -15,6 +15,11 @@ pub struct DownloadFolder {
 }
 
 impl DownloadFolder {
+    /// UI'da açık/kapalı durumunu silmeler arasında koruyan kararlı anahtar.
+    pub fn key(&self) -> (u64, String) {
+        (self.title_id, self.title.clone())
+    }
+
     pub fn done_count(&self) -> usize {
         self.episodes
             .iter()
@@ -79,7 +84,18 @@ mod tests {
             total: 100,
             have: 100,
             status: DownloadStatus::Done,
+            skip: None,
         }
+    }
+
+    #[test]
+    fn folder_key_is_stable_after_episode_removal() {
+        let a = rec("a1", "Dizi", 1, 1, 1);
+        let b = rec("a2", "Dizi", 1, 1, 2);
+        let one = group_downloads(&[a.clone(), b.clone()]);
+        let two = group_downloads(&[a]);
+        assert_eq!(one[0].key(), two[0].key());
+        assert_eq!(one[0].key(), (1, "Dizi".to_string()));
     }
 
     #[test]

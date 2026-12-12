@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0004" date="2026-12-12">
+      <description>
+        <p>MKV chapter'larından intro/outro: VeilzonSubs dosyalarındaki chapter işaretleri okunuyor; isimli (`Opening/Ending`) veya konumsal (~90 sn OP/ED) eşleme ile intro/outro atlama hem gömülü hem harici oynatıcıda çalışıyor.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-12">
       <description>
         <p>Kaynak sabrı: Gömülü oynatıcı artık ilk açılışta ayarı 8 saniyeye kırpmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye bekleniyor. mpv'nin ağ zaman aşımı da aynı değerden türetiliyor.</p>

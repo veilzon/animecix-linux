@@ -338,6 +338,7 @@ mod tests {
             total,
             have,
             status,
+            skip: None,
         }
     }
 

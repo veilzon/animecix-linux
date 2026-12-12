@@ -8,7 +8,7 @@ echo "==> AnimeciX AppImage Oluşturuluyor..."
 
 # 0. Sürüm numarası (VERSION dosyası):
 #    - VERSION_BUMP=patch|minor|major env ile (default: patch)
-#    - 3 parçalıda patch +0.0.1; 4 parçalıda 4. parça 0001-9999 artar
+#    - 3 parçalıda patch +0.0.1; 4 parçalıda son parça mevcut genişlikte artar
 #    - minor = +0.1.0, major = +1.0.0 (4 parçalıysa .0001 eklenir)
 OLD_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
 IFS=. read -r MAJOR MINOR PATCH BUILD <<< "$OLD_VER"
@@ -33,10 +33,11 @@ case "${VERSION_BUMP:-patch}" in
   patch|*)
     if [ -n "$BUILD" ]; then
         NEXT_BUILD=$((10#$BUILD + 1))
+        WIDTH=${#BUILD}
         if [ "$NEXT_BUILD" -gt 9999 ]; then
-            NEW_VER="$MAJOR.$MINOR.$((PATCH + 1)).0001"
+            NEW_VER=$(printf '%s.%s.%s.%0*d' "$MAJOR" "$MINOR" "$((PATCH + 1))" "$WIDTH" 1)
         else
-            NEW_VER=$(printf '%s.%s.%s.%04d' "$MAJOR" "$MINOR" "$PATCH" "$NEXT_BUILD")
+            NEW_VER=$(printf '%s.%s.%s.%0*d' "$MAJOR" "$MINOR" "$PATCH" "$WIDTH" "$NEXT_BUILD")
         fi
     elif [ "$OLD_VER" = "1.5.0" ]; then
         # 1.5.0'dan sonraki ilk sürüm dört parçalı seriyi başlatır.

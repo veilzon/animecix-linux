@@ -98,6 +98,8 @@ struct PlayerState {
     auto_skip_outro: bool,
     auto_next_fired: bool,
     plan: Option<SkipPlan>,
+    chapter_plan: Option<crate::skip::ChapterPlan>,
+    chapters_checked: bool,
     plan_rx: Option<std::sync::mpsc::Receiver<Option<SkipPlan>>>,
     plan_requested: bool,
     fast_embeds: Vec<String>,
@@ -457,6 +459,8 @@ pub fn build(
         auto_skip_outro: req.auto_skip_outro,
         auto_next_fired: false,
         plan: req.plan.clone(),
+        chapter_plan: None,
+        chapters_checked: false,
         plan_rx: None,
         plan_requested: false,
         fast_embeds: req.fast_embeds.clone(),
@@ -1142,6 +1146,8 @@ fn start_source(state: &Rc<RefCell<PlayerState>>, resume: Option<f64>) {
         };
         s.source_loaded = true;
         s.media_loaded = false;
+        s.chapter_plan = None;
+        s.chapters_checked = false;
         s.seek_spinner = None;
         s.load_started = Instant::now();
         s.resume = resume;
@@ -1937,6 +1943,8 @@ fn load_resolved_source(state: &Rc<RefCell<PlayerState>>, url: &str) {
         };
         s.load_started = Instant::now();
         s.media_loaded = false;
+        s.chapter_plan = None;
+        s.chapters_checked = false;
         s.status.set_text("yükleniyor…");
         s.status.set_visible(true);
         let Some(p) = s.player.as_ref() else { return };
@@ -2026,7 +2034,7 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
             let recv = s.plan_rx.as_ref().map(|rx| rx.try_recv());
             match recv {
                 Some(Ok(plan)) => {
-                    s.plan = plan;
+                    s.plan = crate::skip::merge_plans(plan, s.chapter_plan.clone());
                     s.plan_rx = None;
                     if s.plan.is_some() {
                         eprintln!("[EMBED] skip planı hazır");
@@ -2272,6 +2280,27 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
                 });
                 s.plan_rx = Some(rx);
                 s.plan_requested = true;
+            }
+            // MKV chapter'ları (özellikle VeilzonSubs) dosyanın içinde.
+            // API planı isteğinden sonra oku; böylece müzik bilgisi için
+            // arka plan isteği yine başlar, süreler chapter'dan gelir.
+            if !s.chapters_checked {
+                if let Some(p) = s.player.as_ref() {
+                    let chapters = p.chapters();
+                    if let Some(chapter) = crate::skip::plan_from_chapters(&chapters, dur) {
+                        eprintln!(
+                            "[EMBED] chapter planı: op={:?}-{:?} ed={:?}-{:?} ({})",
+                            chapter.times.op_start,
+                            chapter.times.op_end,
+                            chapter.times.ed_start,
+                            chapter.times.ed_end,
+                            chapter.source
+                        );
+                        s.chapter_plan = Some(chapter);
+                        s.plan = crate::skip::merge_plans(s.plan.take(), s.chapter_plan.clone());
+                    }
+                }
+                s.chapters_checked = true;
             }
             eprintln!("[EMBED] video hazır");
         }

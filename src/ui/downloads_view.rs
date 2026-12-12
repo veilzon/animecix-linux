@@ -1,11 +1,31 @@
 //! İndirilenler sayfası: kuyruk listesi + durum + aksiyonlar.
 
 use gtk::prelude::*;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::download::{DownloadManager, DownloadRecord, DownloadStatus};
+
+pub type FolderKey = (u64, String);
+
+/// Sayfa yeniden kurulsa da korunan indirme UI durumu.
+#[derive(Default)]
+pub struct DownloadsUiState {
+    pub expanded: RefCell<HashSet<FolderKey>>,
+    pub query: RefCell<String>,
+    pub select_mode: Cell<bool>,
+    pub selected: RefCell<HashSet<String>>,
+    pub deleting: Cell<bool>,
+    pub suppress_expand: Cell<bool>,
+}
+
+impl DownloadsUiState {
+    fn selected_count(&self, total: usize) -> usize {
+        self.selected.borrow().len().min(total)
+    }
+}
 
 /// Satır tutamacı: yerinde güncelleme (bar/etiket/buton).
 #[derive(Clone)]
@@ -239,6 +259,8 @@ impl DownloadsView {
         open_dir: PathBuf,
         on_remove: Rc<dyn Fn()>,
         on_play: Rc<dyn Fn(DownloadRecord)>,
+        state: Rc<DownloadsUiState>,
+        on_delete: Rc<dyn Fn(Vec<String>)>,
     ) -> (gtk::ScrolledWindow, HashMap<String, DlRow>) {
         let mut rows: HashMap<String, DlRow> = HashMap::new();
         let scroll = gtk::ScrolledWindow::new();
@@ -248,6 +270,9 @@ impl DownloadsView {
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         let items = manager.snapshot();
         if items.is_empty() {
+            state.select_mode.set(false);
+            state.selected.borrow_mut().clear();
+            state.deleting.set(false);
             let sp = crate::ui::components::create_status_page(
                 "İndirme Yok",
                 "Bölüm sayfasındaki indir düğmesiyle eklediğin bölümler burada görünür.",
@@ -306,13 +331,173 @@ impl DownloadsView {
                 .arg(&open_dir)
                 .spawn();
         });
+        let select_btn = gtk::Button::new();
+        select_btn.add_css_class("flat");
+        select_btn.add_css_class("pill");
+        select_btn.set_label("Seç");
+        select_btn.set_valign(gtk::Align::Center);
+        head.append(&select_btn);
         head.append(&open_btn);
         root.append(&head);
 
+        let action_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        action_bar.add_css_class("dl-float-pill");
+        action_bar.set_margin_start(4);
+        action_bar.set_margin_end(4);
+        let select_all = gtk::Button::with_label("Tümünü Seç");
+        select_all.add_css_class("flat");
+        select_all.add_css_class("pill");
+        let sel_count = gtk::Label::new(Some("0 seçili"));
+        sel_count.add_css_class("dim-label");
+        sel_count.set_hexpand(true);
+        sel_count.set_xalign(0.5);
+        let spinner = gtk::Spinner::new();
+        spinner.add_css_class("dl-delete-spinner");
+        spinner.set_visible(false);
+        let del_btn = gtk::Button::with_label("Seçilenleri Sil (0)");
+        del_btn.add_css_class("destructive-action");
+        del_btn.add_css_class("pill");
+        let cancel_btn = gtk::Button::with_label("Vazgeç");
+        cancel_btn.add_css_class("flat");
+        cancel_btn.add_css_class("pill");
+        action_bar.append(&select_all);
+        action_bar.append(&sel_count);
+        action_bar.append(&spinner);
+        action_bar.append(&del_btn);
+        action_bar.append(&cancel_btn);
+        action_bar.set_visible(state.select_mode.get());
+        root.append(&action_bar);
+
+        let checks: Rc<RefCell<Vec<(String, gtk::CheckButton, String)>>> =
+            Rc::new(RefCell::new(Vec::new()));
+
+        let refresh_action_bar = {
+            let state = state.clone();
+            let checks = checks.clone();
+            let sel_count = sel_count.clone();
+            let del_btn = del_btn.clone();
+            let spinner = spinner.clone();
+            let select_all_btn = select_all.clone();
+            Rc::new(move || {
+                let total = checks.borrow().len();
+                let n = state.selected_count(total);
+                sel_count.set_text(&format!("{n} seçili"));
+                del_btn.set_label(&format!("Seçilenleri Sil ({n})"));
+                del_btn.set_sensitive(n > 0 && !state.deleting.get());
+                select_all_btn.set_sensitive(!state.deleting.get());
+                spinner.set_visible(state.deleting.get());
+                if state.deleting.get() {
+                    spinner.start();
+                } else {
+                    spinner.stop();
+                }
+            })
+        };
+
+        let sync_checks = {
+            let state = state.clone();
+            let checks = checks.clone();
+            Rc::new(move || {
+                let on = state.select_mode.get();
+                for (_, check, _) in checks.borrow().iter() {
+                    check.set_visible(on);
+                }
+            })
+        };
+
+        {
+            let state = state.clone();
+            let checks = checks.clone();
+            let action_bar = action_bar.clone();
+            let sync_checks = sync_checks.clone();
+            let refresh = refresh_action_bar.clone();
+            select_btn.connect_clicked(move |_| {
+                let on = !state.select_mode.get();
+                state.select_mode.set(on);
+                if !on {
+                    state.selected.borrow_mut().clear();
+                    for (_, check, _) in checks.borrow().iter() {
+                        check.set_active(false);
+                    }
+                }
+                action_bar.set_visible(on);
+                sync_checks();
+                refresh();
+            });
+        }
+        {
+            let state = state.clone();
+            let checks = checks.clone();
+            let refresh = refresh_action_bar.clone();
+            select_all.connect_clicked(move |_| {
+                let active = state.selected.borrow().len()
+                    < checks
+                        .borrow()
+                        .iter()
+                        .filter(|(_, c, _)| c.is_visible())
+                        .count();
+                for (id, check, _) in checks.borrow().iter() {
+                    if check.is_visible() {
+                        check.set_active(active);
+                        if active {
+                            state.selected.borrow_mut().insert(id.clone());
+                        } else {
+                            state.selected.borrow_mut().remove(id);
+                        }
+                    }
+                }
+                refresh();
+            });
+        }
+        {
+            let state = state.clone();
+            let checks = checks.clone();
+            let on_delete = on_delete.clone();
+            del_btn.connect_clicked(move |_| {
+                if state.deleting.get() {
+                    return;
+                }
+                let visible: HashSet<String> = checks
+                    .borrow()
+                    .iter()
+                    .filter(|(_, c, _)| c.is_visible())
+                    .map(|(id, _, _)| id.clone())
+                    .collect();
+                let ids: Vec<String> = state
+                    .selected
+                    .borrow()
+                    .iter()
+                    .filter(|id| visible.contains(*id))
+                    .cloned()
+                    .collect();
+                if !ids.is_empty() {
+                    on_delete(ids);
+                }
+            });
+        }
+        {
+            let state = state.clone();
+            let checks = checks.clone();
+            let action_bar = action_bar.clone();
+            let sync_checks = sync_checks.clone();
+            let refresh = refresh_action_bar.clone();
+            cancel_btn.connect_clicked(move |_| {
+                state.select_mode.set(false);
+                state.selected.borrow_mut().clear();
+                for (_, check, _) in checks.borrow().iter() {
+                    check.set_active(false);
+                }
+                action_bar.set_visible(false);
+                sync_checks();
+                refresh();
+            });
+        }
+
         let folders = crate::download_folders::group_downloads(&items);
         let mut cards: Vec<(gtk::Widget, String, usize)> = Vec::new();
-        let mut folder_views: Vec<gtk::Expander> = Vec::new();
+        let mut folder_views: Vec<(gtk::Expander, FolderKey)> = Vec::new();
         for (folder_idx, folder) in folders.iter().enumerate() {
+            let folder_key = folder.key();
             let expander = gtk::Expander::new(None);
             let folder_header = gtk::Label::new(Some(&Self::folder_header_text(folder)));
             folder_header.set_xalign(0.0);
@@ -320,7 +505,21 @@ impl DownloadsView {
             folder_header.set_ellipsize(gtk::pango::EllipsizeMode::End);
             folder_header.set_single_line_mode(true);
             expander.set_label_widget(Some(&folder_header));
-            expander.set_expanded(false);
+            expander.set_expanded(state.expanded.borrow().contains(&folder_key));
+            {
+                let state = state.clone();
+                let key = folder_key.clone();
+                expander.connect_notify_local(Some("expanded"), move |e, _| {
+                    if state.suppress_expand.get() {
+                        return;
+                    }
+                    if e.is_expanded() {
+                        state.expanded.borrow_mut().insert(key.clone());
+                    } else {
+                        state.expanded.borrow_mut().remove(&key);
+                    }
+                });
+            }
             expander.add_css_class("download-folder");
             let folder_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
             folder_box.set_margin_top(4);
@@ -334,16 +533,40 @@ impl DownloadsView {
                 card.set_margin_start(8);
                 card.set_margin_end(8);
 
+                let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                title_row.set_margin_start(8);
+                title_row.set_margin_end(8);
+                title_row.set_margin_top(6);
+                let check = gtk::CheckButton::new();
+                check.add_css_class("dl-select-check");
+                check.set_visible(state.select_mode.get());
+                check.set_active(state.selected.borrow().contains(&rec.id));
+                {
+                    let state = state.clone();
+                    let id = rec.id.clone();
+                    let refresh = refresh_action_bar.clone();
+                    check.connect_toggled(move |c| {
+                        if c.is_active() {
+                            state.selected.borrow_mut().insert(id.clone());
+                        } else {
+                            state.selected.borrow_mut().remove(&id);
+                        }
+                        refresh();
+                    });
+                }
+                title_row.append(&check);
                 let title = gtk::Label::new(Some(&Self::row_title(rec)));
                 title.add_css_class("title-4");
                 title.set_xalign(0.0);
+                title.set_hexpand(true);
                 title.set_max_width_chars(48);
                 title.set_lines(1);
                 title.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                title.set_margin_start(8);
-                title.set_margin_end(8);
-                title.set_margin_top(6);
-                card.append(&title);
+                title_row.append(&title);
+                card.append(&title_row);
+                checks
+                    .borrow_mut()
+                    .push((rec.id.clone(), check, Self::filter_text(rec)));
 
                 let bar = gtk::ProgressBar::new();
                 bar.set_show_text(true);
@@ -380,7 +603,7 @@ impl DownloadsView {
                 folder_box.append(&card);
             }
             expander.set_child(Some(&folder_box));
-            folder_views.push(expander.clone());
+            folder_views.push((expander.clone(), folder_key));
             root.append(&expander);
         }
 
@@ -388,31 +611,51 @@ impl DownloadsView {
         let cards_rc = std::rc::Rc::new(std::cell::RefCell::new(cards));
         let folders_rc = std::rc::Rc::new(folder_views);
         let count_c = count.clone();
-        search.connect_search_changed(move |e| {
-            let query = e.text().trim().to_lowercase();
-            let mut vis = 0;
-            let mut folder_show = vec![false; folders_rc.len()];
-            for (card, hay, folder_idx) in cards_rc.borrow().iter() {
-                let show = query.is_empty() || hay.contains(&query);
-                card.set_visible(show);
-                if show {
-                    vis += 1;
-                    folder_show[*folder_idx] = true;
+        {
+            let state = state.clone();
+            search.connect_search_changed(move |e| {
+                let query = e.text().trim().to_lowercase();
+                *state.query.borrow_mut() = query.clone();
+                let mut vis = 0;
+                let mut folder_show = vec![false; folders_rc.len()];
+                for (card, hay, folder_idx) in cards_rc.borrow().iter() {
+                    let show = query.is_empty() || hay.contains(&query);
+                    card.set_visible(show);
+                    if show {
+                        vis += 1;
+                        folder_show[*folder_idx] = true;
+                    }
                 }
-            }
-            for (i, expander) in folders_rc.iter().enumerate() {
-                let show = query.is_empty() || folder_show[i];
-                expander.set_visible(show);
-                if !query.is_empty() && show {
-                    expander.set_expanded(true);
+                for (i, (expander, key)) in folders_rc.iter().enumerate() {
+                    let show = query.is_empty() || folder_show[i];
+                    expander.set_visible(show);
+                    if show {
+                        let want = if query.is_empty() {
+                            state.expanded.borrow().contains(key)
+                        } else {
+                            true
+                        };
+                        if expander.is_expanded() != want {
+                            state.suppress_expand.set(true);
+                            expander.set_expanded(want);
+                            state.suppress_expand.set(false);
+                        }
+                    }
                 }
-            }
-            if query.is_empty() {
-                count_c.set_text(&format!("{total} indirme"));
-            } else {
-                count_c.set_text(&format!("{vis}/{total} indirme"));
-            }
-        });
+                if query.is_empty() {
+                    count_c.set_text(&format!("{total} indirme"));
+                } else {
+                    count_c.set_text(&format!("{vis}/{total} indirme"));
+                }
+            });
+        }
+        search.set_text(&state.query.borrow().clone());
+        state
+            .selected
+            .borrow_mut()
+            .retain(|id| rows.contains_key(id));
+        sync_checks();
+        refresh_action_bar();
 
         scroll.set_child(Some(&root));
         (scroll, rows)
@@ -448,7 +691,59 @@ mod tests {
             total,
             have,
             status,
+            skip: None,
         }
+    }
+
+    #[gtk::test]
+    fn folder_expansion_survives_rebuild() {
+        fn find_expander(w: &gtk::Widget) -> Option<gtk::Expander> {
+            if let Ok(e) = w.clone().downcast::<gtk::Expander>() {
+                return Some(e);
+            }
+            let mut cur = w.first_child();
+            while let Some(child) = cur {
+                if let Some(e) = find_expander(&child) {
+                    return Some(e);
+                }
+                cur = child.next_sibling();
+            }
+            None
+        }
+        fn first_expander(scroll: &gtk::ScrolledWindow) -> Option<gtk::Expander> {
+            find_expander(scroll.upcast_ref())
+        }
+        let dir = std::env::temp_dir().join("animecix-dl-expander");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("downloads.json");
+        let r = rec(DownloadStatus::Done, 100, 100, "Bölüm", "F", "1080p");
+        crate::download::save_queue(&path, &[r]).unwrap();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let manager = DownloadManager::new(path, tx);
+        assert_eq!(manager.snapshot().len(), 1, "test kaydı yüklenmeli");
+        let state = Rc::new(DownloadsUiState::default());
+        let build = || {
+            DownloadsView::build(
+                &manager,
+                dir.clone(),
+                Rc::new(|| {}),
+                Rc::new(|_| {}),
+                state.clone(),
+                Rc::new(|_| {}),
+            )
+        };
+        let (scroll, _) = build();
+        let expander = first_expander(&scroll).expect("expander");
+        expander.set_expanded(true);
+        assert_eq!(state.expanded.borrow().len(), 1);
+        drop(scroll);
+        let (scroll2, _) = build();
+        assert!(
+            first_expander(&scroll2).expect("expander2").is_expanded(),
+            "silme/rebuild sonrası klasör açık kalmalı"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

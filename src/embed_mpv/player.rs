@@ -52,6 +52,10 @@ impl MpvApi {
                 unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int
             ),
             mpv_free: symbol!("mpv_free", unsafe extern "C" fn(*mut c_void)),
+            mpv_free_node_contents: symbol!(
+                "mpv_free_node_contents",
+                unsafe extern "C" fn(*mut mpv_node)
+            ),
             mpv_render_context_create: symbol!(
                 "mpv_render_context_create",
                 unsafe extern "C" fn(
@@ -267,6 +271,18 @@ impl MpvEmbed {
 
     pub fn screenshot_to_file(&self, path: &str) -> Result<(), String> {
         self.command(&["screenshot-to-file", path])
+    }
+
+    /// mpv `chapter-list` özelliği. Node API ile okunur; dosya
+    /// yüklendikten sonra çağrılmalıdır.
+    pub fn chapters(&self) -> Vec<crate::skip::ChapterMark> {
+        let Some(mut node) = get_node(&self.api, self.ctx, "chapter-list") else {
+            return Vec::new();
+        };
+        let value = unsafe { node_to_json(&node) };
+        unsafe { (self.api.f.mpv_free_node_contents)(&mut node) };
+        let raw = serde_json::to_string(&value).unwrap_or_default();
+        crate::skip::chapters_from_mpv_json(&raw, self.dur())
     }
 
     pub fn video_info(&self) -> Vec<(String, String)> {
@@ -495,6 +511,76 @@ fn get_i64(api: &MpvApi, ctx: *mut mpv_handle, name: &str) -> Option<i64> {
         Some(v)
     } else {
         None
+    }
+}
+
+fn get_node(api: &MpvApi, ctx: *mut mpv_handle, name: &str) -> Option<mpv_node> {
+    let Ok(n) = CString::new(name) else {
+        return None;
+    };
+    let mut node: mpv_node = unsafe { std::mem::zeroed() };
+    let ret = unsafe {
+        (api.f.mpv_get_property)(
+            ctx,
+            n.as_ptr(),
+            MPV_FORMAT_NODE,
+            &mut node as *mut _ as *mut c_void,
+        )
+    };
+    (ret == 0).then_some(node)
+}
+
+unsafe fn node_to_json(node: &mpv_node) -> serde_json::Value {
+    use serde_json::Value;
+    match node.format {
+        MPV_FORMAT_STRING => {
+            if node.u.string.is_null() {
+                Value::Null
+            } else {
+                Value::String(CStr::from_ptr(node.u.string).to_string_lossy().into_owned())
+            }
+        }
+        MPV_FORMAT_FLAG => Value::Bool(node.u.flag != 0),
+        MPV_FORMAT_INT64 => Value::Number(node.u.int64.into()),
+        MPV_FORMAT_DOUBLE => serde_json::Number::from_f64(node.u.double_)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
+        MPV_FORMAT_NODE_ARRAY | MPV_FORMAT_NODE_MAP => {
+            let list = node.u.list;
+            if list.is_null() {
+                return if node.format == MPV_FORMAT_NODE_ARRAY {
+                    Value::Array(Vec::new())
+                } else {
+                    Value::Object(Default::default())
+                };
+            }
+            let list = &*list;
+            let n = list.num.max(0) as usize;
+            if node.format == MPV_FORMAT_NODE_ARRAY {
+                let mut arr = Vec::with_capacity(n);
+                for i in 0..n {
+                    arr.push(node_to_json(&*list.values.add(i)));
+                }
+                Value::Array(arr)
+            } else {
+                let mut map = serde_json::Map::new();
+                for i in 0..n {
+                    let key = if list.keys.is_null() {
+                        i.to_string()
+                    } else {
+                        let k = *list.keys.add(i);
+                        if k.is_null() {
+                            i.to_string()
+                        } else {
+                            CStr::from_ptr(k).to_string_lossy().into_owned()
+                        }
+                    };
+                    map.insert(key, node_to_json(&*list.values.add(i)));
+                }
+                Value::Object(map)
+            }
+        }
+        _ => Value::Null,
     }
 }
 

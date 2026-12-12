@@ -19,7 +19,8 @@ pub fn is_supported(version: &str) -> bool {
     }
     if parts.len() == 4 {
         let build = parts[3];
-        return build.len() == 4 && build != "0000";
+        let n: u32 = build.parse().unwrap_or(0);
+        return build.len() <= 4 && n > 0 && n <= 9999;
     }
     true
 }
@@ -38,8 +39,10 @@ mod tests {
     fn supported_versions_are_three_or_four_numeric_parts() {
         assert!(is_supported("1.5.0"));
         assert!(is_supported("1.5.0.0001"));
+        assert!(is_supported("1.5.0.0004"));
         assert!(!is_supported("1.5.0.0000"));
-        assert!(!is_supported("1.5.0.1"));
+        assert!(!is_supported("1.5.0.0"));
+        assert!(is_supported("1.5.0.1"));
         assert!(!is_supported("1.5.0.0001-rc1"));
         assert!(!is_supported("1.5"));
     }

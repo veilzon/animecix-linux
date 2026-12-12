@@ -1110,7 +1110,9 @@ mod tests {
     #[test]
     fn four_part_versions_order_numerically() {
         assert!(needs_update("1.5.0", "1.5.0.0001"));
-        assert!(needs_update("1.5.0.0001", "1.5.0.0002"));
+        assert!(needs_update("1.5.0", "1.5.0.0004"));
+        assert!(needs_update("1.5.0.0001", "1.5.0.0004"));
+        assert!(needs_update("1.5.0.0004", "1.5.0.0005"));
         assert!(!needs_update("1.5.0.0002", "1.5.0.0001"));
         assert!(needs_update("1.5.0.9999", "1.5.1.0001"));
         // Uygulama karşılaştırıcısında .0000 ek segment sıfır sayılır.

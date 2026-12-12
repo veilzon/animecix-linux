@@ -44,6 +44,17 @@ pub struct DownloadRecord {
     pub total: u64,
     pub have: u64,
     pub status: DownloadStatus,
+    /// İndirme sırasında bilinen intro/outro planı (varsa). VeilzonSubs
+    /// MKV'lerinde chapter'lar dosyanın içinde olduğu için bu alan boş
+    /// kalabilir; oynatıcı chapter'lardan üretir.
+    pub skip: Option<crate::skip::SkipPlan>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RemoveOutcome {
+    pub removed: Vec<String>,
+    pub file_errors: Vec<String>,
+    pub save_error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -397,6 +408,7 @@ pub fn build_record(
         total: 0,
         have: 0,
         status: DownloadStatus::Queued,
+        skip: None,
     }
 }
 /// İlk çözülebilen ayna kazanır; hiçbiri olmazsa Err.
@@ -498,6 +510,7 @@ pub fn save_queue(path: &Path, items: &[DownloadRecord]) -> Result<(), String> {
                 "fansub": r.fansub, "quality": r.quality, "url": r.url,
                 "referer": r.referer, "dest": r.dest.to_string_lossy(),
                 "total": r.total, "have": r.have, "status": status,
+                "skip": r.skip,
             })
         })
         .collect();
@@ -559,6 +572,7 @@ pub fn load_queue(path: &Path) -> Vec<DownloadRecord> {
                 total: r["total"].as_u64().unwrap_or(0),
                 have: r["have"].as_u64().unwrap_or(0),
                 status,
+                skip: serde_json::from_value(r["skip"].clone()).ok().flatten(),
             })
         })
         .collect()
@@ -678,6 +692,14 @@ impl DownloadManager {
             .unwrap_or_default()
     }
 
+    fn contains(&self, id: &str) -> bool {
+        self.inner
+            .queue
+            .lock()
+            .map(|q| q.iter().any(|r| r.id == id))
+            .unwrap_or(false)
+    }
+
     /// Kuyruğu ve çalışan indirmeleri bırakır; veri sıfırlamada kullanılır.
     pub fn clear(&self) {
         if let Ok(handles) = self.inner.handles.lock() {
@@ -756,30 +778,96 @@ impl DownloadManager {
 
     /// Kayıttan kaldırır (bitmemişse `.part`/aria artıkları silinir, bitmiş dosya korunur).
     pub fn remove(&self, id: &str) {
-        if let Ok(h) = self.inner.handles.lock() {
-            if let Some(handle) = h.get(id) {
-                handle.cancel();
+        self.remove_many(&[id.to_string()], false);
+    }
+
+    /// Birden çok kaydı tek yazma/tek olayla kaldırır. `delete_files`
+    /// true ise tamamlanmış video dosyaları da silinir.
+    pub fn remove_many(&self, ids: &[String], delete_files: bool) -> RemoveOutcome {
+        let wanted: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let removed: Vec<DownloadRecord>;
+        {
+            let mut q = match self.inner.queue.lock() {
+                Ok(q) => q,
+                Err(_) => {
+                    return RemoveOutcome {
+                        removed: Vec::new(),
+                        file_errors: Vec::new(),
+                        save_error: Some("kuyruk kilidi alınamadı".into()),
+                    }
+                }
+            };
+            let (kept, gone): (Vec<_>, Vec<_>) = q
+                .iter()
+                .cloned()
+                .partition(|r| !wanted.contains(r.id.as_str()));
+            if let Err(e) = save_queue(&self.inner.queue_path, &kept) {
+                return RemoveOutcome {
+                    removed: Vec::new(),
+                    file_errors: Vec::new(),
+                    save_error: Some(e),
+                };
+            }
+            *q = kept;
+            removed = gone;
+        }
+        {
+            let Ok(mut handles) = self.inner.handles.lock() else {
+                return RemoveOutcome {
+                    removed: removed.iter().map(|r| r.id.clone()).collect(),
+                    file_errors: Vec::new(),
+                    save_error: Some("işlem kilidi alınamadı".into()),
+                };
+            };
+            for r in &removed {
+                if let Some(h) = handles.get(&r.id) {
+                    h.cancel();
+                }
+                handles.remove(&r.id);
             }
         }
-        if let Ok(mut q) = self.inner.queue.lock() {
-            if let Some(pos) = q.iter().position(|r| r.id == id) {
-                let r = q.remove(pos);
-                if !matches!(r.status, DownloadStatus::Done) {
-                    let _ = std::fs::remove_file(part_path(&r.dest));
-                    // aria artığı: .aria2 kontrolü varsa bitmemiş dest de onundur.
-                    let ctl = PathBuf::from(format!("{}.aria2", r.dest.display()));
-                    if ctl.exists() {
-                        let _ = std::fs::remove_file(&ctl);
-                        let _ = std::fs::remove_file(&r.dest);
+        let mut file_errors = Vec::new();
+        for r in &removed {
+            let mut paths = vec![part_path(&r.dest)];
+            let ctl = PathBuf::from(format!("{}.aria2", r.dest.display()));
+            if ctl.exists() {
+                paths.push(ctl);
+                paths.push(r.dest.clone());
+            }
+            if delete_files && matches!(r.status, DownloadStatus::Done) {
+                paths.push(r.dest.clone());
+            }
+            for path in paths {
+                if let Err(e) = std::fs::remove_file(&path) {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        file_errors.push(format!("{}: {e}", path.display()));
                     }
                 }
             }
         }
-        if let Ok(mut h) = self.inner.handles.lock() {
-            h.remove(id);
-        }
-        self.save();
         self.emit(UiEvent::Changed);
+        RemoveOutcome {
+            removed: removed.iter().map(|r| r.id.clone()).collect(),
+            file_errors,
+            save_error: None,
+        }
+    }
+
+    /// İndirme sonrası bulunan skip planını kaydeder; satırları yeniden
+    /// çizmez, yalnız kuyruk dosyasını günceller.
+    pub fn set_skip(&self, id: &str, skip: crate::skip::SkipPlan) {
+        let mut changed = false;
+        if let Ok(mut q) = self.inner.queue.lock() {
+            if let Some(r) = q.iter_mut().find(|r| r.id == id) {
+                if r.skip.as_ref() != Some(&skip) {
+                    r.skip = Some(skip);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.save();
+        }
     }
 
     fn set_status(&self, id: &str, status: DownloadStatus) {
@@ -853,6 +941,10 @@ impl DownloadManager {
         if sibs > 0 {
             std::thread::sleep(std::time::Duration::from_secs(2 * sibs as u64));
         }
+        // Bekleme sırasında kullanıcı sildiyse dosya oluşturma.
+        if !self.contains(&rec.id) {
+            return;
+        }
         let segs = effective_segments(self.max_parallel());
         let this = self.clone();
         {
@@ -878,8 +970,21 @@ impl DownloadManager {
             } else {
                 start_download(&rec.url, rec.referer.as_deref(), &rec.dest, tx, segs)
             };
+            // Silme, handle kurulmadan önce geldiyse hemen iptal et.
+            if !this.contains(&rec.id) {
+                handle.cancel();
+                return;
+            }
             if let Ok(mut h) = this.inner.handles.lock() {
                 h.insert(rec.id.clone(), handle);
+            }
+            if !this.contains(&rec.id) {
+                if let Ok(mut h) = this.inner.handles.lock() {
+                    if let Some(handle) = h.remove(&rec.id) {
+                        handle.cancel();
+                    }
+                }
+                return;
             }
             for ev in rx.iter() {
                 match ev {
@@ -1193,6 +1298,34 @@ mod tests {
     }
 
     #[test]
+    fn queue_roundtrip_keeps_skip_plan() {
+        let dir = std::env::temp_dir().join("animecix-dl-skip");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("downloads.json");
+        let mut rec = test_record("e2", dir.join("v.mkv"));
+        rec.skip = Some(crate::skip::SkipPlan {
+            times: crate::api::SkipTimes {
+                op_start: Some(90.0),
+                op_end: Some(180.0),
+                ed_start: Some(1329.0),
+                ed_end: Some(1420.0),
+            },
+            music_op: Some("🎵 Açılış".into()),
+            music_ed: None,
+            song_url: None,
+            source: "MKV bölümleri".into(),
+        });
+        save_queue(&path, &[rec]).expect("kayıt");
+        let back = load_queue(&path);
+        assert_eq!(back.len(), 1);
+        let skip = back[0].skip.as_ref().expect("skip korunmalı");
+        assert_eq!(skip.times.op_start, Some(90.0));
+        assert_eq!(skip.times.ed_end, Some(1420.0));
+        assert_eq!(skip.music_op.as_deref(), Some("🎵 Açılış"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn clear_empties_queue_and_removes_file() {
         let dir = std::env::temp_dir().join("animecix-dl-clear");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1293,6 +1426,7 @@ mod tests {
             total: 100,
             have: 40,
             status: DownloadStatus::Downloading,
+            skip: None,
         };
         save_queue(&path, &[rec]).expect("kayıt");
         let back = load_queue(&path);
@@ -1618,7 +1752,51 @@ mod tests {
             total: 0,
             have: 0,
             status: DownloadStatus::Queued,
+            skip: None,
         }
+    }
+
+    #[test]
+    fn remove_many_persists_and_can_delete_done_files() {
+        let dir = std::env::temp_dir().join("animecix-rm-many");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("downloads.json");
+        let keep = test_record("keep", dir.join("keep.mp4"));
+        let mut gone = test_record("gone", dir.join("gone.mp4"));
+        gone.status = DownloadStatus::Done;
+        std::fs::write(&gone.dest, b"video").unwrap();
+        save_queue(&path, &[keep.clone(), gone.clone()]).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let manager = DownloadManager::new(path.clone(), tx);
+        let out = manager.remove_many(&["gone".into()], true);
+        assert_eq!(out.removed, vec!["gone".to_string()]);
+        assert!(out.save_error.is_none());
+        assert!(!gone.dest.exists(), "tamamlanan dosya silinmeli");
+        assert!(manager.snapshot().iter().any(|r| r.id == "keep"));
+        let disk = load_queue(&path);
+        assert_eq!(disk.len(), 1);
+        assert_eq!(disk[0].id, "keep");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_many_keeps_done_file_when_requested() {
+        let dir = std::env::temp_dir().join("animecix-rm-keep");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("downloads.json");
+        let mut rec = test_record("keepfile", dir.join("keepfile.mp4"));
+        rec.status = DownloadStatus::Done;
+        std::fs::write(&rec.dest, b"video").unwrap();
+        save_queue(&path, &[rec.clone()]).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let manager = DownloadManager::new(path, tx);
+        let out = manager.remove_many(&["keepfile".into()], false);
+        assert!(out.save_error.is_none());
+        assert!(out.file_errors.is_empty());
+        assert!(rec.dest.exists(), "liste silinse de dosya korunmalı");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

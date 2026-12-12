@@ -7,8 +7,26 @@ use std::time::{Duration, Instant};
 use crate::api::{CachedSkip, FansubInfo, SkipMeta, SkipTimes, TauVideoMeta};
 use crate::music;
 
+/// MKV chapter işareti. `end`, bir sonraki chapter'ın başlangıcı veya
+/// dosya süresidir.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChapterMark {
+    pub title: String,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Chapter'lardan çıkarılan plan. `named`, başlıkta OP/ED geçtiğini
+/// gösterir; isimli plan API planından daha güvenilirdir.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChapterPlan {
+    pub times: SkipTimes,
+    pub named: bool,
+    pub source: String,
+}
+
 /// Tek bölümün atlama durumu: süreler + şarkılar + kaynak etiketi.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SkipPlan {
     pub times: SkipTimes,
     pub music_op: Option<String>,
@@ -51,6 +69,186 @@ impl SkipPlan {
             music_op: self.music_op.clone(),
             music_ed: self.music_ed.clone(),
             song_url: self.song_url.clone(),
+        }
+    }
+}
+
+/// libmpv `chapter-list` JSON'undan chapter işaretleri üretir.
+/// mpv nesnesi: `[{"title":"...", "time":12.3}, ...]`.
+pub fn chapters_from_mpv_json(raw: &str, duration: f64) -> Vec<ChapterMark> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let Some(arr) = v.as_array() else {
+        return Vec::new();
+    };
+    let mut starts: Vec<(String, f64)> = arr
+        .iter()
+        .map(|c| {
+            (
+                c["title"].as_str().unwrap_or("").to_string(),
+                c["time"].as_f64().unwrap_or(0.0).max(0.0),
+            )
+        })
+        .collect();
+    starts.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    let mut out = Vec::with_capacity(starts.len());
+    for (i, (title, start)) in starts.iter().enumerate() {
+        let end = starts
+            .get(i + 1)
+            .map(|(_, t)| *t)
+            .unwrap_or(duration)
+            .max(*start);
+        out.push(ChapterMark {
+            title: title.clone(),
+            start: *start,
+            end,
+        });
+    }
+    out
+}
+
+fn chapter_name(title: &str) -> String {
+    title
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+fn has_op_name(title: &str) -> bool {
+    let n = chapter_name(title);
+    n == "op"
+        || n.contains("opening")
+        || n.contains("intro")
+        || n.contains("acilis")
+        || n.contains("オープニング")
+}
+
+fn has_ed_name(title: &str) -> bool {
+    let n = chapter_name(title);
+    n == "ed"
+        || n.contains("ending")
+        || n.contains("outro")
+        || n.contains("kapanis")
+        || n.contains("エンディング")
+}
+
+fn range_ok(start: f64, end: f64) -> bool {
+    start >= 0.0 && end > start && end - start >= 5.0
+}
+
+/// Chapter listesinden OP/ED çıkarır. Önce isimli chapter'lar, yoksa
+/// VeilzonSubs dosyalarındaki doğrulanmış konum deseni kullanılır:
+/// 2. chapter ~90 sn OP, sondan önceki ~90 sn chapter ED.
+pub fn plan_from_chapters(chapters: &[ChapterMark], duration: f64) -> Option<ChapterPlan> {
+    if chapters.len() < 3 || !(duration > 0.0) {
+        return None;
+    }
+    let named_op = chapters
+        .iter()
+        .find(|c| has_op_name(&c.title) && range_ok(c.start, c.end));
+    let named_ed = chapters
+        .iter()
+        .rev()
+        .find(|c| has_ed_name(&c.title) && range_ok(c.start, c.end));
+    let named = named_op.is_some() || named_ed.is_some();
+
+    let (op, ed) = if let (Some(op), Some(ed)) = (named_op, named_ed) {
+        (Some((op.start, op.end)), Some((ed.start, ed.end)))
+    } else {
+        // Konumsal yedek: yalnız güvenli desende uygula.
+        let op = chapters.iter().enumerate().find_map(|(i, c)| {
+            let d = c.end - c.start;
+            (i >= 1
+                && (60.0..=120.0).contains(&d)
+                && c.start < duration * 0.25
+                && c.start < duration * 0.5)
+                .then_some((c.start, c.end))
+        });
+        let ed = chapters.iter().rev().find_map(|c| {
+            let d = c.end - c.start;
+            (c.start > duration * 0.70 && (60.0..=120.0).contains(&d)).then_some((c.start, c.end))
+        });
+        let (op, ed) = match (op, ed) {
+            (Some(op), Some(ed)) if ed.0 > op.1 => (Some(op), Some(ed)),
+            _ => (
+                named_op.map(|c| (c.start, c.end)),
+                named_ed.map(|c| (c.start, c.end)),
+            ),
+        };
+        (op, ed)
+    };
+
+    let times = SkipTimes {
+        op_start: op.map(|v| v.0),
+        op_end: op.map(|v| v.1),
+        ed_start: ed.map(|v| v.0),
+        ed_end: ed.map(|v| v.1),
+    };
+    if times.op_end.is_none() && times.ed_end.is_none() {
+        return None;
+    }
+    Some(ChapterPlan {
+        times,
+        named,
+        source: if named {
+            "MKV bölümleri".to_string()
+        } else {
+            "MKV bölümleri (konum)".to_string()
+        },
+    })
+}
+
+fn fill_times(base: &mut SkipTimes, fallback: &SkipTimes) {
+    if base.op_start.is_none() {
+        base.op_start = fallback.op_start;
+        base.op_end = fallback.op_end;
+    }
+    if base.ed_start.is_none() {
+        base.ed_start = fallback.ed_start;
+        base.ed_end = fallback.ed_end;
+    }
+}
+
+/// Chapter planı ile API planını birleştirir. İsimli chapter en güvenilir,
+/// sonra API, sonra konumsal chapter gelir. Müzik her zaman API'den korunur.
+pub fn merge_plans(api: Option<SkipPlan>, chapter: Option<ChapterPlan>) -> Option<SkipPlan> {
+    match (api, chapter) {
+        (None, None) => None,
+        (Some(api), None) => Some(api),
+        (None, Some(chapter)) => Some(SkipPlan {
+            times: chapter.times,
+            music_op: None,
+            music_ed: None,
+            song_url: None,
+            source: chapter.source,
+        }),
+        (Some(api), Some(chapter)) => {
+            let mut times = if chapter.named {
+                chapter.times.clone()
+            } else {
+                api.times.clone()
+            };
+            fill_times(
+                &mut times,
+                if chapter.named {
+                    &api.times
+                } else {
+                    &chapter.times
+                },
+            );
+            Some(SkipPlan {
+                times,
+                music_op: api.music_op,
+                music_ed: api.music_ed,
+                song_url: api.song_url,
+                source: if chapter.named {
+                    chapter.source
+                } else {
+                    api.source
+                },
+            })
         }
     }
 }
@@ -198,6 +396,23 @@ fn plan_from_meta(
     }
 }
 
+/// Harici mpv'de chapter planı sonradan geldiğinde `s`/`e` tuşlarını
+/// güncellemek için IPC komutları üretir.
+pub fn keybind_cmds(t: &SkipTimes, source: &str) -> Vec<String> {
+    input_conf(t, source)
+        .lines()
+        .filter_map(|line| {
+            let (key, cmd) = line.split_once(' ')?;
+            (key == "s" || key == "e").then(|| {
+                format!(
+                    "{}\n",
+                    serde_json::json!({"command": ["keybind", key, cmd]})
+                )
+            })
+        })
+        .collect()
+}
+
 /// mpv input.conf içeriği. Boş sürelerde "bulunamadı" metni yazar
 /// (ebedi placeholder yerine dürüst durum).
 /// Atlama OSD'leri sol-alta sabitlenir (M tuşu sağ-üste taşımış olabilir).
@@ -267,6 +482,136 @@ mod tests {
     use super::*;
     use crate::api::SkipTimes;
 
+    fn chapters(v: &[(f64, f64, &str)]) -> Vec<ChapterMark> {
+        v.iter()
+            .map(|(s, e, t)| ChapterMark {
+                title: (*t).to_string(),
+                start: *s,
+                end: *e,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn named_chapters_map_to_op_ed() {
+        let c = chapters(&[
+            (0.0, 90.007, "Avant"),
+            (90.007, 179.888, "Opening"),
+            (179.888, 641.933, "A Part"),
+            (641.933, 1329.912, "B Part"),
+            (1329.912, 1421.929, "Ending"),
+        ]);
+        let p = plan_from_chapters(&c, 1421.927).unwrap();
+        assert!(p.named);
+        assert_eq!(
+            (p.times.op_start, p.times.op_end),
+            (Some(90.007), Some(179.888))
+        );
+        assert_eq!(
+            (p.times.ed_start, p.times.ed_end),
+            (Some(1329.912), Some(1421.929))
+        );
+    }
+
+    #[test]
+    fn generic_veilzon_chapters_use_positional_pattern() {
+        let s2 = chapters(&[
+            (0.0, 124.999, "Chapter 01"),
+            (124.999, 214.839, "Chapter 02"),
+            (214.839, 749.832, "Chapter 03"),
+            (749.832, 1329.828, "Chapter 04"),
+            (1329.828, 1419.835, "Chapter 05"),
+            (1419.835, 1452.055, "Chapter 06"),
+        ]);
+        let p = plan_from_chapters(&s2, 1451.709).unwrap();
+        assert!(!p.named);
+        assert_eq!(
+            (p.times.op_start, p.times.op_end),
+            (Some(124.999), Some(214.839))
+        );
+        assert_eq!(
+            (p.times.ed_start, p.times.ed_end),
+            (Some(1329.828), Some(1419.835))
+        );
+    }
+
+    #[test]
+    fn chapter_json_is_sorted_and_clamped() {
+        let raw =
+            r#"[{"title":"B","time":90.0},{"title":"A","time":-0.083},{"title":"C","time":120.0}]"#;
+        let c = chapters_from_mpv_json(raw, 200.0);
+        assert_eq!(c[0].start, 0.0);
+        assert_eq!(c[0].end, 90.0);
+        assert_eq!(c[2].end, 200.0);
+    }
+
+    #[test]
+    fn merge_prefers_named_chapters_and_keeps_music() {
+        let chapter = ChapterPlan {
+            times: SkipTimes {
+                op_start: Some(90.0),
+                op_end: Some(180.0),
+                ed_start: Some(1329.0),
+                ed_end: Some(1420.0),
+            },
+            named: true,
+            source: "MKV bölümleri".into(),
+        };
+        let api = SkipPlan {
+            times: SkipTimes {
+                op_start: Some(63.0),
+                op_end: Some(147.0),
+                ed_start: None,
+                ed_end: None,
+            },
+            music_op: Some("🎵 Açılış".into()),
+            music_ed: None,
+            song_url: None,
+            source: "kasa".into(),
+        };
+        let p = merge_plans(Some(api), Some(chapter)).unwrap();
+        assert_eq!(
+            (p.times.op_start, p.times.op_end),
+            (Some(90.0), Some(180.0))
+        );
+        assert_eq!(p.music_op.as_deref(), Some("🎵 Açılış"));
+    }
+
+    #[test]
+    fn merge_positional_chapter_only_fills_api_gaps() {
+        let chapter = ChapterPlan {
+            times: SkipTimes {
+                op_start: Some(90.0),
+                op_end: Some(180.0),
+                ed_start: Some(1329.0),
+                ed_end: Some(1420.0),
+            },
+            named: false,
+            source: "MKV bölümleri (konum)".into(),
+        };
+        let api = SkipPlan {
+            times: SkipTimes {
+                op_start: Some(60.0),
+                op_end: Some(150.0),
+                ed_start: None,
+                ed_end: None,
+            },
+            music_op: None,
+            music_ed: None,
+            song_url: None,
+            source: "kasa".into(),
+        };
+        let p = merge_plans(Some(api), Some(chapter)).unwrap();
+        assert_eq!(
+            (p.times.op_start, p.times.op_end),
+            (Some(60.0), Some(150.0))
+        );
+        assert_eq!(
+            (p.times.ed_start, p.times.ed_end),
+            (Some(1329.0), Some(1420.0))
+        );
+    }
+
     #[test]
     fn plan_from_official_jjk_case() {
         let sm = crate::api::parse_skip_meta(&serde_json::json!({
@@ -320,6 +665,22 @@ mod tests {
         assert!(c.contains("n quit 42"), "sonraki bölüm tuşu: {c}");
         assert!(c.contains("p quit 43"), "önceki bölüm tuşu: {c}");
         assert!(c.contains("Ctrl+RIGHT quit 42"), "klavye sonraki: {c}");
+    }
+
+    #[test]
+    fn keybind_cmds_update_s_and_e() {
+        let t = SkipTimes {
+            op_start: Some(90.0),
+            op_end: Some(180.0),
+            ed_start: Some(1329.0),
+            ed_end: Some(1420.0),
+        };
+        let cmds = keybind_cmds(&t, "MKV bölümleri");
+        assert_eq!(cmds.len(), 2);
+        assert!(cmds[0].contains("\"keybind\""));
+        assert!(cmds[0].contains("\"s\""));
+        assert!(cmds[1].contains("\"e\""));
+        assert!(cmds[0].contains("seek 180.0 absolute"));
     }
 
     #[test]

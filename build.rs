@@ -37,8 +37,9 @@ fn validate(version: &str) {
     }
     if parts.len() == 4 {
         let build = parts[3];
-        if build.len() != 4 || build == "0000" {
-            panic!("4. sürüm parçası 0001-9999 arası dört haneli olmalı: {version:?}");
+        let n: u32 = build.parse().unwrap_or(0);
+        if build.len() > 4 || n == 0 || n > 9999 {
+            panic!("4. sürüm parçası 1-4 haneli ve 1-9999 arası olmalı: {version:?}");
         }
     }
 }

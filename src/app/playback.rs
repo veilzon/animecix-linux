@@ -665,29 +665,20 @@ impl App {
             );
             return;
         }
-        let manual_s = self.settings.borrow().official_skip_secret.clone();
-        let title_c = title.clone();
-        let ep_c = ep.clone();
-        self.busy(true);
-        self.spawn(move |c| {
-            let plan = crate::skip::fetch_plan_for_embeds(
-                &c,
-                title_c.id,
-                ep_c.season,
-                ep_c.episode,
-                &[],
-                &[],
-                &manual_s,
-            );
-            let title_m = title_c.clone();
-            let ep_m = ep_c.clone();
-            move || Msg::PlayLocal {
-                title: title_m,
-                ep: ep_m,
-                path,
-                plan,
-            }
-        });
+        // Çevrimdışı açılışı hiçbir ağ isteğinin arkasına koyma. Kayıtlı
+        // plan varsa kullan; yoksa oynatıcı MKV chapter'larından üretir.
+        self.play_candidates(
+            title,
+            ep,
+            std::slice::from_ref(&path),
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            0,
+            rec.skip.clone(),
+        );
     }
 
     /// Eski indirme kayıtlarında başlık kimliğini yerel verilerden çözer.
@@ -1545,10 +1536,8 @@ impl App {
             let patience_c = self.client.load_settings().source_patience_secs.max(10);
             let auto_next_on = self.client.load_settings().auto_next;
             let auto_skip_outro_on = self.client.load_settings().auto_skip_outro;
-            let (ed_start, ed_end) = plan
-                .as_ref()
-                .map(|p| (p.times.ed_start, p.times.ed_end))
-                .unwrap_or((None, None));
+            let base_plan_c = plan.clone();
+            let skip_shared_c = skip_shared.clone();
             let total = candidates.len() + fallback_embeds_c.len();
             // Otomatik geçiş tek-atımlık (oynatma başına bir kez).
             let mut auto_sent = false;
@@ -1611,6 +1600,9 @@ impl App {
                         }
                     };
                     let wait_c = crate::app::player::source::wait_secs_for_url(patience_c, &url);
+                    let mut ed_start = base_plan_c.as_ref().and_then(|p| p.times.ed_start);
+                    let mut ed_end = base_plan_c.as_ref().and_then(|p| p.times.ed_end);
+                    let mut chapters_checked = false;
                     let _ = std::fs::remove_file(&sock_path_c);
                     let mut cmd = std::process::Command::new("mpv");
                     cmd.arg("--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -1756,6 +1748,32 @@ impl App {
                             if dur > 0.0 {
                                 media_loaded = true;
                                 ever_media = true;
+                            }
+                            if !chapters_checked && dur > 0.0 {
+                                let chapters = crate::player::query_mpv_chapters(&sock_path_c, dur);
+                                if let Some(chapter) =
+                                    crate::skip::plan_from_chapters(&chapters, dur)
+                                {
+                                    if let Some(p) =
+                                        crate::skip::merge_plans(base_plan_c.clone(), Some(chapter))
+                                    {
+                                        *skip_shared_c.lock().unwrap() = (
+                                            p.times.clone(),
+                                            p.music_op.clone(),
+                                            p.music_ed.clone(),
+                                        );
+                                        ed_start = p.times.ed_start;
+                                        ed_end = p.times.ed_end;
+                                        for cmd in crate::skip::keybind_cmds(&p.times, &p.source) {
+                                            crate::player::send_mpv_cmd_retry(
+                                                &sock_path_c,
+                                                &cmd,
+                                                2,
+                                            );
+                                        }
+                                    }
+                                }
+                                chapters_checked = true;
                             }
                             let elapsed_secs = start.elapsed().as_secs();
                             if Self::source_is_dead(
@@ -1941,6 +1959,7 @@ mod tests {
             total: 0,
             have: 0,
             status: DownloadStatus::Done,
+            skip: None,
         }
     }
 

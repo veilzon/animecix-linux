@@ -123,12 +123,6 @@ pub enum Msg {
     Discover(Result<(Vec<Title>, usize, u32), String>),
     Eps(u64, Title, Result<Vec<Episode>, String>, bool),
     Play(Title, Episode, Result<PlaySources, String>),
-    PlayLocal {
-        title: Title,
-        ep: Episode,
-        path: String,
-        plan: Option<crate::skip::SkipPlan>,
-    },
     NextEp(Title, Result<Episode, String>),
     FansubsLoaded {
         title: Title,
@@ -206,6 +200,7 @@ pub struct App {
     pub progress: Rc<RefCell<HashMap<String, (f64, f64)>>>,
     pub progress_bars: Rc<RefCell<HashMap<String, EpisodeBar>>>,
     pub dl_rows: Rc<RefCell<HashMap<String, crate::ui::downloads_view::DlRow>>>,
+    pub dl_ui: Rc<crate::ui::downloads_view::DownloadsUiState>,
     pub opening_op_id: Rc<RefCell<Option<String>>>,
     pub opening_op_shown_at: Rc<RefCell<Option<std::time::Instant>>>,
     pub play_gen: Arc<std::sync::atomic::AtomicU64>,
@@ -698,6 +693,7 @@ impl App {
             progress: Rc::new(RefCell::new(init_progress)),
             progress_bars: Rc::new(RefCell::new(HashMap::new())),
             dl_rows: Rc::new(RefCell::new(HashMap::new())),
+            dl_ui: Rc::new(crate::ui::downloads_view::DownloadsUiState::default()),
             opening_op_id: Rc::new(RefCell::new(None)),
             opening_op_shown_at: Rc::new(RefCell::new(None)),
             play_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -1057,6 +1053,7 @@ impl App {
             progress: self.progress.clone(),
             progress_bars: self.progress_bars.clone(),
             dl_rows: self.dl_rows.clone(),
+            dl_ui: self.dl_ui.clone(),
             opening_op_id: self.opening_op_id.clone(),
             opening_op_shown_at: self.opening_op_shown_at.clone(),
             play_gen: self.play_gen.clone(),
@@ -2857,14 +2854,116 @@ impl App {
             let this = self.clone_ref();
             Rc::new(move |rec| this.play_local(&rec))
         };
+        let on_delete: Rc<dyn Fn(Vec<String>)> = {
+            let this = self.clone_ref();
+            Rc::new(move |ids| this.request_delete_downloads(ids))
+        };
         let (scroll, rows) = crate::ui::downloads_view::DownloadsView::build(
             &self.dl_manager,
             self.effective_download_dir(),
             self.remove_hint_cb(),
             on_play,
+            self.dl_ui.clone(),
+            on_delete,
         );
         *self.dl_rows.borrow_mut() = rows;
         scroll
+    }
+
+    /// Toplu silme onayı. Onaylanınca dosyalar da silinir; UI anında
+    /// spinner'lı hale gelir, iş arka planda yapılır.
+    fn request_delete_downloads(&self, ids: Vec<String>) {
+        if ids.is_empty() || self.dl_ui.deleting.get() {
+            return;
+        }
+        let dlg = adw::MessageDialog::builder()
+            .heading(format!("{} indirme silinsin mi?", ids.len()))
+            .body("Seçilen kayıtlar ve indirilen video dosyaları diskten silinecek. Bu işlem geri alınamaz.")
+            .close_response("cancel")
+            .default_response("cancel")
+            .build();
+        dlg.add_response("cancel", "Vazgeç");
+        dlg.add_response("delete", "Sil");
+        dlg.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dlg.set_transient_for(Some(&self.window));
+        let this = self.clone_ref();
+        dlg.connect_response(None, move |_, resp| {
+            if resp == "delete" {
+                this.start_delete_downloads(ids.clone());
+            }
+        });
+        dlg.present();
+    }
+
+    fn start_delete_downloads(&self, ids: Vec<String>) {
+        if self.dl_ui.deleting.replace(true) {
+            return;
+        }
+        let n = ids.len();
+        self.ops
+            .begin("dldel", "Siliniyor…", &format!("{n} indirme"));
+        if self.stack.visible_child_name().as_deref() == Some("downloads") {
+            self.show_page(&Page::Downloads);
+        }
+        let manager = self.dl_manager.clone();
+        let ids_c = ids.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(manager.remove_many(&ids_c, true));
+        });
+        let this = self.clone_ref();
+        glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+            match rx.try_recv() {
+                Ok(out) => {
+                    this.dl_ui.deleting.set(false);
+                    this.dl_ui.selected.borrow_mut().clear();
+                    this.dl_ui.select_mode.set(false);
+                    if let Some(e) = out.save_error {
+                        this.ops.finish(
+                            "dldel",
+                            crate::ui::operation_stack::OperationState::Error,
+                            std::time::Duration::from_secs(6),
+                        );
+                        this.ops
+                            .error("Silinemedi", &e, std::time::Duration::from_secs(6));
+                    } else {
+                        this.ops.finish(
+                            "dldel",
+                            crate::ui::operation_stack::OperationState::Done,
+                            std::time::Duration::ZERO,
+                        );
+                        if out.removed.is_empty() {
+                            this.ops.info(
+                                "Silinecek kayıt bulunamadı",
+                                "",
+                                std::time::Duration::from_secs(3),
+                            );
+                        }
+                        if !out.file_errors.is_empty() {
+                            this.ops.error(
+                                "Bazı dosyalar silinemedi",
+                                &out.file_errors[0],
+                                std::time::Duration::from_secs(6),
+                            );
+                        }
+                    }
+                    if this.stack.visible_child_name().as_deref() == Some("downloads") {
+                        this.show_page(&Page::Downloads);
+                    }
+                    glib::ControlFlow::Break
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    this.dl_ui.deleting.set(false);
+                    this.ops.error(
+                        "Silinemedi",
+                        "Silme işi beklenmedik şekilde kapandı.",
+                        std::time::Duration::from_secs(6),
+                    );
+                    glib::ControlFlow::Break
+                }
+            }
+        });
     }
 
     /// Listeden silme ipucu (bir kez, 10sn): bitmiş video silinmez.
@@ -3075,6 +3174,11 @@ impl App {
                     });
                 this_wipe.dl_manager.clear();
                 this_wipe.dl_rows.borrow_mut().clear();
+                this_wipe.dl_ui.expanded.borrow_mut().clear();
+                this_wipe.dl_ui.selected.borrow_mut().clear();
+                this_wipe.dl_ui.query.borrow_mut().clear();
+                this_wipe.dl_ui.select_mode.set(false);
+                this_wipe.dl_ui.deleting.set(false);
                 this_wipe.progress.borrow_mut().clear();
                 this_wipe.progress_bars.borrow_mut().clear();
                 this_wipe.server_history.borrow_mut().clear();
@@ -4008,25 +4112,6 @@ impl App {
                 ),
                 Err(e) => self.show_error(&e),
             },
-            Msg::PlayLocal {
-                title,
-                ep,
-                path,
-                plan,
-            } => {
-                self.play_candidates(
-                    &title,
-                    &ep,
-                    std::slice::from_ref(&path),
-                    &[],
-                    &[],
-                    &[],
-                    &[],
-                    &[],
-                    0,
-                    plan,
-                );
-            }
             Msg::NextEp(title, res) => match res {
                 Ok(ep) => self.play(&title, &ep),
                 Err(e) => {
@@ -4202,8 +4287,23 @@ impl App {
             Msg::DlBatchResolved(recs, skipped, is_single) => {
                 let n = recs.len();
                 let quiet = !is_single;
+                // Chapter'sız kaynaklar için API planını arka planda yakala.
+                // VeilzonSubs MKV'sinde chapter'lar dosyada olduğu için gerek yok.
+                let backfill: Vec<_> = recs
+                    .iter()
+                    .filter(|r| {
+                        r.skip.is_none()
+                            && !r.fansub.eq_ignore_ascii_case("VeilzonSubs")
+                            && r.title_id != 0
+                    })
+                    .take(4)
+                    .cloned()
+                    .collect();
                 for rec in recs {
                     self.dl_manager.enqueue(rec, quiet);
+                }
+                for rec in backfill {
+                    self.backfill_download_skip(rec);
                 }
                 // Sayaç yalnızca topluda; tekilde pompa bildirimi yeter.
                 if !is_single && n > 0 {
@@ -5373,6 +5473,7 @@ impl App {
                         total: 0,
                         have: 0,
                         status: crate::download::DownloadStatus::Queued,
+                        skip: None,
                     }
                 });
                 move || match res {
@@ -5383,6 +5484,32 @@ impl App {
                     }
                 }
             });
+        });
+    }
+
+    /// Chapter içermeyen indirmeler için skip planını arka planda çekip
+    /// kaydeder; indirme/oynatma kritik yolunu bloklamaz.
+    fn backfill_download_skip(&self, rec: crate::download::DownloadRecord) {
+        if rec.skip.is_some() || rec.title_id == 0 {
+            return;
+        }
+        let client = self.client.clone();
+        let manager = self.dl_manager.clone();
+        let secret = self.settings.borrow().official_skip_secret.clone();
+        let id = rec.id;
+        let (title_id, season, episode) = (rec.title_id, rec.season, rec.episode);
+        std::thread::spawn(move || {
+            if let Some(plan) = crate::skip::fetch_plan_for_embeds(
+                &client,
+                title_id,
+                season,
+                episode,
+                &[],
+                &[],
+                &secret,
+            ) {
+                manager.set_skip(&id, plan);
+            }
         });
     }
 
@@ -5868,6 +5995,19 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0004" {
+        return Some((
+            "Yenilikler (v1.5.0.0004)",
+            vec![
+                "VeilzonSubs MKV chapter'larından intro/outro atlama; isimli ve konumsal chapter eşlemesi hem gömülü hem harici oynatıcıda çalışır.",
+                "Offline skip: indirilen MKV'de chapter'lar dosyayla gelir; chapter'sız indirmelerde API planı arka planda kaydedilir.",
+                "Yerel oynatma artık skip planı için ağ beklemez; çevrimdışı açılışta 5-30 saniyelik gecikme kaldırıldı.",
+                "İndirilenler: silme sonrası klasör açık/kapalı durumu ve arama metni korunur.",
+                "İndirilenler: seçim modu, tümünü seçme, toplu silme ve silme sırasında spinner eklendi; tamamlanan videolar da diskten silinir.",
+                "Sürüm biçimi dört parçalı 1.5.0.0004 olarak güncellendi.",
+            ],
+        ));
+    }
     // Dört parçalı yayınlarda (1.5.0.0001) aynı üç parçalı sürümün notlarını
     // kullan; aksi halde sürüm notu penceresi sessizce açılmaz.
     let base: String = v.split('.').take(3).collect::<Vec<_>>().join(".");
@@ -5880,7 +6020,7 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
                 "İndirme: 1080p isteği sessizce 720p'ye düşmüyor; kalite doğrulanamazsa net hata veriliyor ve yanlış kalite etiketi yazılmıyor.",
                 "VeilzonSubs indirme: K-On OVA 1080p MKV doğrudan indiriliyor; kaynak indirme listesinde görünüyor, kalite ölçümü atlanıyor.",
                 "Kaynak seçici: VeilzonSubs için 5 yıldız yerine 'Yeni' etiketi ve istemciye özel kaynak açıklaması gösteriliyor.",
-                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0001) olacak.",
+                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0004) olacak.",
             ],
         )),
         "1.4.9" => Some((
@@ -6256,6 +6396,9 @@ mod decide_retry_tests {
     fn changelog_items_accept_four_part_build() {
         let (_, items) = super::changelog_items("1.5.0.0001").expect("1.5.0.0001 notları");
         assert!(!items.is_empty());
+        let (title, items) = super::changelog_items("1.5.0.0004").expect("1.5.0.0004 notları");
+        assert!(title.contains("1.5.0.0004"));
+        assert!(items.iter().any(|i| i.contains("chapter")));
     }
 
     #[test]
