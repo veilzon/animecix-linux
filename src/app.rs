@@ -5415,10 +5415,14 @@ impl App {
         let title_c = title.clone();
         self.spawn(move |c| {
             let mut items = Vec::new();
+            let prefer_first = matches!(quality.as_str(), "1080p" | "best");
             for ep in &eps {
-                let fansubs = c
+                let mut fansubs = c
                     .list_fansubs(title_c.id, ep.episode, ep.season)
                     .unwrap_or_default();
+                // Oynatmayla aynı sentetik kaynak indirmeye de eklenir.
+                // 1080p/best seçiliyse doğrudan 1080p MKV öne alınır.
+                crate::veilzonsubs::attach_for_episode(&mut fansubs, &title_c, ep, prefer_first);
                 items.push((ep.clone(), fansubs));
             }
             move || Msg::DlLists {
@@ -5861,6 +5865,17 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match v {
+        "1.5.0" => Some((
+            "Yenilikler (v1.5.0)",
+            vec![
+                "Kaynak sabrı: ilk açılışta ayar artık 8 saniyeye kırpılmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye bekleniyor. mpv ağ zaman aşımı da buna göre ayarlanıyor.",
+                "Geç açılan kaynak: zaman aşımından sonra takılı kalan spinner ve 'Bölüm hiçbir kaynakta açılamadı' hatası düzeltildi; ilk kare gelince yükleme göstergesi ve hata temizleniyor.",
+                "İndirme: 1080p isteği sessizce 720p'ye düşmüyor; kalite doğrulanamazsa net hata veriliyor ve yanlış kalite etiketi yazılmıyor.",
+                "VeilzonSubs indirme: K-On OVA 1080p MKV doğrudan indiriliyor; kaynak indirme listesinde görünüyor, kalite ölçümü atlanıyor.",
+                "Kaynak seçici: VeilzonSubs için 5 yıldız yerine 'Yeni' etiketi ve istemciye özel kaynak açıklaması gösteriliyor.",
+                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0001) olacak.",
+            ],
+        )),
         "1.4.9" => Some((
             "Yenilikler (v1.4.9)",
             vec![
@@ -6208,14 +6223,26 @@ mod decide_retry_tests {
     #[test]
     fn socket_timeout_only_when_socket_never_seen() {
         assert!(
-            App::socket_timeout_hit(26, false),
+            App::socket_timeout_hit(26, false, 25),
             "soket hiç gelmedi + 25sn doldu -> vazgeç"
         );
-        assert!(!App::socket_timeout_hit(24, false), "henüz süre dolmadı");
         assert!(
-            !App::socket_timeout_hit(600, true),
+            !App::socket_timeout_hit(24, false, 25),
+            "henüz süre dolmadı"
+        );
+        assert!(
+            !App::socket_timeout_hit(600, true, 25),
             "soket varken zaman aşımı uygulanmaz"
         );
+    }
+
+    #[test]
+    fn veilzon_socket_timeout_waits_longer() {
+        assert!(
+            !App::socket_timeout_hit(44, false, 45),
+            "45sn Veilzon tabanından önce vazgeçilmemeli"
+        );
+        assert!(App::socket_timeout_hit(45, false, 45));
     }
 
     #[test]

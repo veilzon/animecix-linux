@@ -690,6 +690,26 @@ mod tests {
     }
 
     #[test]
+    fn terminal_error_can_be_revived_by_late_success() {
+        let mut q = OperationQueue::new(3);
+        q.begin("play:1:1:1", "Açılıyor", "Bölüm");
+        q.finish("play:1:1:1", OperationState::Error, Duration::from_secs(6));
+        assert_eq!(
+            q.state_of("play:1:1:1"),
+            Some(OperationState::Error),
+            "hata terminal olmalı"
+        );
+        q.begin("play:1:1:1", "Oynatılıyor", "Bölüm");
+        assert_eq!(
+            q.state_of("play:1:1:1"),
+            Some(OperationState::Running),
+            "geç başarı terminal satırı canlandırmalı"
+        );
+        q.finish("play:1:1:1", OperationState::Done, Duration::ZERO);
+        assert_eq!(q.state_of("play:1:1:1"), Some(OperationState::Done));
+    }
+
+    #[test]
     fn download_operation_maps_status() {
         let downloading = record(DownloadStatus::Downloading);
         let (title, detail, state, progress) = download_operation(&downloading);

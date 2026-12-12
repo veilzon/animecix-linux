@@ -306,6 +306,16 @@ pub fn build(
         ),
         ("hwdec".into(), api::hwdec_mpv_value(&req.hwdec).to_string()),
     ];
+    // mpv'nin kendi ağ zaman aşımı, uygulama sabrından önce vazgeçmemeli.
+    let net_timeout = req
+        .candidates
+        .iter()
+        .chain(req.fast_embeds.iter())
+        .chain(req.fallback_embeds.iter())
+        .map(|url| source::wait_secs_for_url(req.patience_secs, url))
+        .max()
+        .unwrap_or_else(|| req.patience_secs.max(10));
+    opts.push(("network-timeout".into(), net_timeout.to_string()));
     let shader = match req.upscale.as_str() {
         "hafif" => crate::app::resolve_upscale_shader("Anime4K_Upscale_DTD_x2.glsl"),
         "ultra" => crate::app::resolve_upscale_shader("Anime4K_Upscale_CNN_x2_UL.glsl"),
@@ -1220,10 +1230,21 @@ fn fail_source(state: &Rc<RefCell<PlayerState>>, msg: &str) {
     };
     status.set_text(msg);
     status.set_visible(true);
-    if !terminal {
-        if let Ok(mut s) = state.try_borrow_mut() {
+    if let Ok(mut s) = state.try_borrow_mut() {
+        // Terminal durumda tick'in zaman aşımı dalında sonsuza kadar
+        // erken dönmesini engelle. Geç gelen başarı yine ilk karede
+        // durumu temizleyebilsin diye yalnızca yükleme bayrağını bırak.
+        s.source_loaded = false;
+        s.seek_spinner = None;
+        set_spinner(&mut s, false);
+        if let Some(p) = s.player.as_ref() {
+            p.set_pause(true);
+        }
+        if !terminal {
             s.terminal_sent = true;
         }
+    }
+    if !terminal {
         callback(crate::app::PlayTerminal::Failed, msg.to_string());
     }
 }
@@ -1278,9 +1299,16 @@ fn rebuild_quality_menu(state: &Rc<RefCell<PlayerState>>) {
             name.set_hexpand(true);
             name.set_ellipsize(gtk::pango::EllipsizeMode::End);
             h.append(&name);
-            let rating = gtk::Label::new(Some(&format!("★ {:.1}", fs.rating)));
-            rating.add_css_class("fan-rating");
-            h.append(&rating);
+            if let Some(badge) = crate::veilzonsubs::source_badge(fs) {
+                let new_lbl = gtk::Label::new(Some(badge));
+                new_lbl.add_css_class("new-pill");
+                new_lbl.set_valign(gtk::Align::Center);
+                h.append(&new_lbl);
+            } else {
+                let rating = gtk::Label::new(Some(&format!("★ {:.1}", fs.rating)));
+                rating.add_css_class("fan-rating");
+                h.append(&rating);
+            }
             let check = gtk::Label::new(Some(if fs.template_id == fansub_id {
                 "✓"
             } else {
@@ -1290,6 +1318,9 @@ fn rebuild_quality_menu(state: &Rc<RefCell<PlayerState>>) {
             check.set_width_chars(2);
             h.append(&check);
             row.set_child(Some(&h));
+            if crate::veilzonsubs::is_client_source(fs) {
+                row.set_tooltip_text(Some(crate::veilzonsubs::CLIENT_SOURCE_HINT));
+            }
             let weak = Rc::downgrade(state);
             let chosen = fs.clone();
             let pop_c = pop.clone();
@@ -1408,6 +1439,7 @@ fn pick_source(state: &Rc<RefCell<PlayerState>>, index: usize) {
         s.queue.index = index;
         s.pending_resolve = None;
         s.resolving = false;
+        s.terminal_sent = false;
         s.status.set_text("kaynak değiştiriliyor…");
         s.status.set_visible(true);
     }
@@ -2104,29 +2136,19 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         return;
     }
 
-    // Kaynak açılış zaman aşımı (embed çözülürken sayılmaz).
-    let timed_out = match st.try_borrow() {
-        Ok(s) => {
-            // İlk açılışta hızlı failover; normal oynatmada kullanıcı ayarı.
-            let limit = if s.ready_sent {
-                s.patience_secs
-            } else {
-                s.patience_secs.min(8)
-            };
-            s.source_loaded
-                && !s.media_loaded
-                && !s.resolving
-                && s.load_started.elapsed().as_secs() >= limit
-        }
-        Err(_) => false,
-    };
-    if timed_out {
-        eprintln!("[EMBED] kaynak zaman aşımı, sonrakine geçiliyor");
-        advance_source(st);
-        return;
-    }
-
-    let (pos, dur, paused, idle, eof, volume, muted, first_load, paused_for_cache, cache_time);
+    let (
+        pos,
+        dur,
+        paused,
+        idle,
+        eof,
+        volume,
+        muted,
+        first_load,
+        paused_for_cache,
+        cache_time,
+        timed_out,
+    );
     {
         let s = match st.try_borrow() {
             Ok(s) => s,
@@ -2147,9 +2169,27 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         eof = p.eof();
         volume = p.volume();
         muted = p.muted();
-        first_load = dur > 0.0 && !s.media_loaded;
+        let has_video = p.video_height().is_some();
+        first_load = !s.media_loaded && source::first_frame_ready(idle, pos, dur, has_video);
         paused_for_cache = p.paused_for_cache();
         cache_time = p.cache_time();
+        let limit = source::wait_secs_for(s.patience_secs, s.queue.current());
+        timed_out = source::source_dead(
+            s.load_started.elapsed(),
+            limit,
+            s.source_loaded,
+            s.media_loaded,
+            s.resolving,
+            s.terminal_sent,
+            pos,
+            dur,
+            has_video,
+        );
+    }
+    if timed_out {
+        eprintln!("[EMBED] kaynak zaman aşımı, sonrakine geçiliyor");
+        advance_source(st);
+        return;
     }
 
     // Oda varsa snapshot gönder ve misafir senkron eylemini uygula.

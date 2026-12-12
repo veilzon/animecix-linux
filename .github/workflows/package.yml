@@ -71,11 +71,13 @@ jobs:
         with:
           prefix-key: bookworm-paket
 
-      - name: Sürüm kontrolü (tag == Cargo.toml)
+      - name: Sürüm kontrolü (tag == VERSION, Cargo prefix)
         run: |
           VER_TOML=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
-          echo "tag=$VER cargo=$VER_TOML"
-          [ "$VER" = "$VER_TOML" ] || { echo "Etiket v$VER != Cargo.toml $VER_TOML"; exit 1; }
+          VER_FILE=$(cat VERSION)
+          echo "tag=$VER version=$VER_FILE cargo=$VER_TOML"
+          [ "$VER" = "$VER_FILE" ] || { echo "Etiket v$VER != VERSION $VER_FILE"; exit 1; }
+          case "$VER_FILE" in "$VER_TOML"|"$VER_TOML".*) ;; *) echo "VERSION $VER_FILE, Cargo $VER_TOML ile uyumsuz"; exit 1;; esac
 
       - name: Derle
         run: cargo build --release --locked

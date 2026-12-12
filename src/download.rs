@@ -102,6 +102,7 @@ pub fn sanitize_filename(s: &str) -> String {
 }
 
 /// Bölüm dosya adı: `S01E02 - Ad [Fansub][1080p].mp4`.
+#[allow(dead_code)] // Geriye dönük API; üretim yolu uzantıyı koruyan varyantı kullanır.
 pub fn episode_filename(
     season: u64,
     episode: u64,
@@ -109,10 +110,41 @@ pub fn episode_filename(
     fansub: &str,
     quality: &str,
 ) -> String {
+    episode_filename_ext(season, episode, ep_name, fansub, quality, "mp4")
+}
+
+/// Uzantıyı koruyan dosya adı; doğrudan MKV kaynakları `.mkv` kalır.
+pub fn episode_filename_ext(
+    season: u64,
+    episode: u64,
+    ep_name: &str,
+    fansub: &str,
+    quality: &str,
+    ext: &str,
+) -> String {
     let ep = sanitize_filename(ep_name);
     let fs = sanitize_filename(fansub);
     let q = sanitize_filename(quality);
-    format!("S{season:02}E{episode:02} - {ep} [{fs}][{q}].mp4")
+    format!("S{season:02}E{episode:02} - {ep} [{fs}][{q}].{ext}")
+}
+
+fn media_extension(url: &str) -> &'static str {
+    let path = url.split('?').next().unwrap_or(url).to_ascii_lowercase();
+    if path.ends_with(".mkv") {
+        "mkv"
+    } else {
+        "mp4"
+    }
+}
+
+/// İndirme sırasında kullanılan geçici dosya: `video.mkv.part`.
+pub fn part_path(dest: &Path) -> PathBuf {
+    let ext = dest
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| !e.is_empty())
+        .unwrap_or("mp4");
+    dest.with_extension(format!("{ext}.part"))
 }
 
 /// Resume başlığı (kalan bayt varsa).
@@ -165,7 +197,7 @@ pub fn start_download(
                 return;
             }
         }
-        let part = dest_final.with_extension("mp4.part");
+        let part = part_path(&dest_final);
         let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
         let client = match build_client_for(&url) {
             Ok(c) => c,
@@ -331,13 +363,14 @@ pub fn build_record(
     } else {
         label.to_string()
     };
+    let ext = media_extension(url);
     let dest = if is_movie {
         base_dir
             .join(series)
-            .join(format!("{} [{}].mp4", series, sanitize_filename(&label)))
+            .join(format!("{} [{}].{ext}", series, sanitize_filename(&label)))
     } else {
-        base_dir.join(series).join(episode_filename(
-            ep.season, ep.episode, &ep.name, &fs.name, &label,
+        base_dir.join(series).join(episode_filename_ext(
+            ep.season, ep.episode, &ep.name, &fs.name, &label, ext,
         ))
     };
     let id = if is_movie {
@@ -379,17 +412,40 @@ pub fn resolve_for_download(
     quality: &str,
     is_movie: bool,
 ) -> Result<DownloadRecord, String> {
+    // VeilzonSubs doğrudan MKV'dir; embed çözümleyiciye sokulmaz ve
+    // kalite ölçümü yapılmaz. Kaynak her zaman 1080p'dir.
+    if crate::veilzonsubs::is_client_source(fs) {
+        let m = fs.mirrors.first().ok_or_else(|| "ayna yok".to_string())?;
+        let actual = crate::api::Client::resolution_from_quality(m.quality.as_deref())
+            .unwrap_or_else(|| crate::veilzonsubs::STATIC_QUALITY.to_string());
+        if !crate::api::Client::quality_accepts(quality, &actual) {
+            return Err(format!("{quality} bu kaynakta yok (bulunan: {actual})"));
+        }
+        return Ok(build_record(
+            base_dir, title_id, series, ep, fs, &actual, &m.url, is_movie,
+        ));
+    }
+
     let mut last_err = "ayna yok".to_string();
     for m in &fs.mirrors {
+        let declared = crate::api::Client::resolution_from_quality(m.quality.as_deref());
         match client.resolve_mirror_quality_strict(&m.url, quality) {
             Ok((label, url)) => {
-                let label = if label.is_empty() {
-                    quality.to_string()
+                let actual = if label.is_empty() {
+                    declared.unwrap_or_default()
                 } else {
                     label
                 };
+                if !crate::api::Client::quality_accepts(quality, &actual) {
+                    last_err = if actual.is_empty() {
+                        format!("{quality} bu aynada doğrulanamıyor ({})", m.host)
+                    } else {
+                        format!("{quality} bu aynada yok (bulunan: {actual})")
+                    };
+                    continue;
+                }
                 return Ok(build_record(
-                    base_dir, title_id, series, ep, fs, &label, &url, is_movie,
+                    base_dir, title_id, series, ep, fs, &actual, &url, is_movie,
                 ));
             }
             Err(e) => last_err = e,
@@ -561,7 +617,7 @@ impl DownloadManager {
         // Yarım kalanların konumunu .part'tan tazele.
         for r in &mut items {
             if !matches!(r.status, DownloadStatus::Done) {
-                let part = r.dest.with_extension("mp4.part");
+                let part = part_path(&r.dest);
                 r.have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
             }
         }
@@ -628,7 +684,7 @@ impl DownloadManager {
             return;
         }
         rec.status = DownloadStatus::Queued;
-        rec.have = std::fs::metadata(rec.dest.with_extension("mp4.part"))
+        rec.have = std::fs::metadata(part_path(&rec.dest))
             .map(|m| m.len())
             .unwrap_or(0);
         q.push(rec);
@@ -684,7 +740,7 @@ impl DownloadManager {
             if let Some(pos) = q.iter().position(|r| r.id == id) {
                 let r = q.remove(pos);
                 if !matches!(r.status, DownloadStatus::Done) {
-                    let _ = std::fs::remove_file(r.dest.with_extension("mp4.part"));
+                    let _ = std::fs::remove_file(part_path(&r.dest));
                     // aria artığı: .aria2 kontrolü varsa bitmemiş dest de onundur.
                     let ctl = PathBuf::from(format!("{}.aria2", r.dest.display()));
                     if ctl.exists() {
@@ -821,7 +877,7 @@ impl DownloadManager {
                     DownloadEvent::Cancelled => {
                         this.set_progress(
                             &rec.id,
-                            std::fs::metadata(rec.dest.with_extension("mp4.part"))
+                            std::fs::metadata(part_path(&rec.dest))
                                 .map(|m| m.len())
                                 .unwrap_or(0),
                             rec.total,
@@ -953,6 +1009,73 @@ mod tests {
         );
         assert_eq!(r2.quality, "en iyi");
         assert_eq!(r2.url, "https://cdn/v.mp4");
+    }
+
+    #[test]
+    fn mkv_source_keeps_mkv_filename_and_part() {
+        let dir = Path::new("/tmp/x");
+        let r = build_record(
+            dir,
+            1,
+            "Dizi",
+            &test_ep(),
+            &test_fs(),
+            "1080p",
+            "https://cdn/S1-OVA.mkv",
+            false,
+        );
+        assert!(
+            r.dest.to_string_lossy().ends_with("[1080p].mkv"),
+            "mkv uzantısı korunmalı: {}",
+            r.dest.display()
+        );
+        assert_eq!(
+            part_path(&r.dest),
+            dir.join("Dizi/S01E02 - Bölüm [FS][1080p].mkv.part")
+        );
+    }
+
+    #[test]
+    fn direct_veilzon_download_needs_no_embed_resolution() {
+        let title = crate::api::Title {
+            id: crate::veilzonsubs::KON_ANIMECIX_ID,
+            name: "K-On!".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let ep = crate::api::Episode {
+            season: 1,
+            episode: 14,
+            name: "Ova Bölüm".into(),
+        };
+        let fs = crate::veilzonsubs::fansub_for_episode(&title, &ep).expect("K-On OVA kaynağı");
+        let rec = resolve_for_download(
+            &crate::api::Client::new(),
+            Path::new("/tmp/x"),
+            title.id,
+            "K-On",
+            &ep,
+            &fs,
+            "1080p",
+            false,
+        )
+        .expect("doğrudan kaynak çözülmeli");
+        assert_eq!(rec.quality, "1080p");
+        assert!(rec.url.ends_with("/S1-OVA.mkv"), "url: {}", rec.url);
+        assert!(rec.dest.to_string_lossy().ends_with(".mkv"));
+
+        let err = resolve_for_download(
+            &crate::api::Client::new(),
+            Path::new("/tmp/x"),
+            title.id,
+            "K-On",
+            &ep,
+            &fs,
+            "720p",
+            false,
+        )
+        .expect_err("1080p kaynak 720p isteğine sessizce düşmemeli");
+        assert!(err.contains("1080p"), "hata: {err}");
     }
 
     #[test]

@@ -68,11 +68,14 @@ pub fn show_fansub_dialog(
         name_lbl.set_xalign(0.0);
         name_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
         vb.append(&name_lbl);
-        let q_lbl = gtk::Label::new(Some(if probing {
-            "Kalite: ölçülüyor…"
+        let quality_text = if crate::veilzonsubs::is_client_source(fs) {
+            format!("Kalite: {}", crate::veilzonsubs::STATIC_QUALITY)
+        } else if probing {
+            "Kalite: ölçülüyor…".to_string()
         } else {
-            "Kalite: otomatik"
-        }));
+            "Kalite: otomatik".to_string()
+        };
+        let q_lbl = gtk::Label::new(Some(&quality_text));
         q_lbl.add_css_class("dim-label");
         q_lbl.add_css_class("caption");
         q_lbl.set_xalign(0.0);
@@ -80,7 +83,12 @@ pub fn show_fansub_dialog(
         quality_labels.borrow_mut().insert(fs.template_id, q_lbl);
         hbox.append(&vb);
 
-        if fs.rating > 0.0 {
+        if let Some(badge) = crate::veilzonsubs::source_badge(fs) {
+            let new_lbl = gtk::Label::new(Some(badge));
+            new_lbl.add_css_class("new-pill");
+            new_lbl.set_xalign(0.5);
+            hbox.append(&new_lbl);
+        } else if fs.rating > 0.0 {
             let stars = format!("★ {:.1}", fs.rating);
             let pts_lbl = gtk::Label::new(Some(&stars));
             pts_lbl.add_css_class("accent");
@@ -96,6 +104,9 @@ pub fn show_fansub_dialog(
         }
 
         row.set_child(Some(&hbox));
+        if crate::veilzonsubs::is_client_source(fs) {
+            row.set_tooltip_text(Some(crate::veilzonsubs::CLIENT_SOURCE_HINT));
+        }
 
         let fs_clone = fs.clone();
         let on_sel = on_select.clone();

@@ -6,53 +6,63 @@ cd "$SCRIPT_DIR"
 
 echo "==> AnimeciX AppImage Oluşturuluyor..."
 
-# 0. Sürüm numarası:
-#    - VERSION_BUMP=patch|minor|major env ile (default: patch, +0.0.1)
-#    - minor = +0.1.0, major = +1.0.0
-OLD_VER=$(grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
-MAJOR=$(echo "$OLD_VER" | cut -d. -f1)
-MINOR=$(echo "$OLD_VER" | cut -d. -f2)
-PATCH=$(echo "$OLD_VER" | cut -d. -f3)
+# 0. Sürüm numarası (VERSION dosyası):
+#    - VERSION_BUMP=patch|minor|major env ile (default: patch)
+#    - 3 parçalıda patch +0.0.1; 4 parçalıda 4. parça 0001-9999 artar
+#    - minor = +0.1.0, major = +1.0.0 (4 parçalıysa .0001 eklenir)
+OLD_VER=$(cat VERSION 2>/dev/null || grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+IFS=. read -r MAJOR MINOR PATCH BUILD <<< "$OLD_VER"
+BUILD="${BUILD:-}"
 
 case "${VERSION_BUMP:-patch}" in
   none)
-    NEW_MAJOR=$MAJOR
-    NEW_MINOR=$MINOR
-    NEW_PATCH=$PATCH
+    NEW_VER=$OLD_VER
     ;;
   major)
-    NEW_MAJOR=$((MAJOR + 1))
-    NEW_MINOR=0
-    NEW_PATCH=0
+    NEW_VER="$((MAJOR + 1)).0.0"
+    [ -n "$BUILD" ] && NEW_VER="$NEW_VER.0001"
     ;;
   minor)
-    NEW_MAJOR=$MAJOR
-    NEW_MINOR=$((MINOR + 1))
-    NEW_PATCH=0
+    NEW_VER="$MAJOR.$((MINOR + 1)).0"
+    [ -n "$BUILD" ] && NEW_VER="$NEW_VER.0001"
     ;;
   patch|*)
-    NEW_PATCH=$((PATCH + 1))
-    if [ "$NEW_PATCH" -gt 9 ]; then
-        NEW_PATCH=0
-        NEW_MINOR=$((MINOR + 1))
-        if [ "$NEW_MINOR" -gt 9 ]; then
-            NEW_MINOR=0
-            NEW_MAJOR=$((MAJOR + 1))
+    if [ -n "$BUILD" ]; then
+        NEXT_BUILD=$((10#$BUILD + 1))
+        if [ "$NEXT_BUILD" -gt 9999 ]; then
+            NEW_VER="$MAJOR.$MINOR.$((PATCH + 1)).0001"
         else
-            NEW_MAJOR=$MAJOR
+            NEW_VER=$(printf '%s.%s.%s.%04d' "$MAJOR" "$MINOR" "$PATCH" "$NEXT_BUILD")
         fi
     else
-        NEW_MAJOR=$MAJOR
-        NEW_MINOR=$MINOR
+        NEW_PATCH=$((PATCH + 1))
+        if [ "$NEW_PATCH" -gt 9 ]; then
+            NEW_PATCH=0
+            NEW_MINOR=$((MINOR + 1))
+            if [ "$NEW_MINOR" -gt 9 ]; then
+                NEW_MINOR=0
+                NEW_MAJOR=$((MAJOR + 1))
+            else
+                NEW_MAJOR=$MAJOR
+            fi
+        else
+            NEW_MAJOR=$MAJOR
+            NEW_MINOR=$MINOR
+        fi
+        NEW_VER="${NEW_MAJOR}.${NEW_MINOR}.${NEW_PATCH}"
     fi
     ;;
 esac
-NEW_VER="${NEW_MAJOR}.${NEW_MINOR}.${NEW_PATCH}"
 
-sed -i "0,/^version = .*/s//version = \"$NEW_VER\"/" Cargo.toml
+echo "$NEW_VER" > VERSION
+BASE_VER=$(printf '%s' "$NEW_VER" | cut -d. -f1-3)
+CARGO_VER=$(grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+if [ "$BASE_VER" != "$CARGO_VER" ]; then
+    sed -i "0,/^version = .*/s//version = \"$BASE_VER\"/" Cargo.toml
+fi
 echo "==> Sürüm yükseltildi: v$OLD_VER -> v$NEW_VER"
 
-VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d '"' -f2)
+VERSION=$(cat VERSION)
 
 # Flatpak/AppStream metainfo sürüm kaydını da aynı sürüme getir.
 python3 packaging/update-metainfo.py --write

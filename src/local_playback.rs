@@ -1,6 +1,6 @@
 //! İndirilmiş bölümlerin yerel oynatma için bulunması.
 //!
-//! Disk düzeni `indirme_klasörü/{seri}/{bölüm}.mp4`; burada yalnızca
+//! Disk düzeni `indirme_klasörü/{seri}/{bölüm}.{mp4|mkv}`; burada yalnızca
 //! kayıt eşleştirme ve öncelik kuralı yaşar. Dosya varlığı testlerde
 //! enjekte edilebilir, böylece gerçek indirme klasörüne dokunulmaz.
 

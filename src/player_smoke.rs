@@ -16,7 +16,8 @@ pub fn validate_path(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("video yolu boş".into());
     }
-    if !Path::new(path).is_file() {
+    let is_http = path.starts_with("http://") || path.starts_with("https://");
+    if !is_http && !Path::new(path).is_file() {
         return Err(format!("video bulunamadı: {path}"));
     }
     Ok(())
@@ -92,6 +93,10 @@ pub fn run(path: &str) {
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(0);
+        let patience_secs = std::env::var("ANIMECIX_SMOKE_PATIENCE")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(20);
         let smoke_episodes: Vec<Episode> = (1..=episode_count)
             .map(|i| Episode {
                 season: 1,
@@ -121,7 +126,7 @@ pub fn run(path: &str) {
             show_music_hint: false,
             cache_forward_mb: 64,
             cache_back_mb: 16,
-            patience_secs: 10,
+            patience_secs,
             auto_next: false,
             auto_skip_outro: false,
             episodes: smoke_episodes,
@@ -184,5 +189,11 @@ mod tests {
     #[test]
     fn smoke_rejects_missing_path() {
         assert!(super::validate_path("/tmp/animecix-smoke-yok.mp4").is_err());
+    }
+
+    #[test]
+    fn smoke_accepts_http_url_for_slow_source_test() {
+        assert!(super::validate_path("http://127.0.0.1:8099/video.mkv").is_ok());
+        assert!(super::validate_path("https://example.com/video.mkv").is_ok());
     }
 }

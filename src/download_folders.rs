@@ -1,6 +1,6 @@
 //! İndirilenleri seri klasörlerine ayıran saf model.
 //!
-//! Disk düzeni zaten `indirme_klasörü/{seri}/{bölüm}.mp4`; burada yalnızca
+//! Disk düzeni zaten `indirme_klasörü/{seri}/{bölüm}.{mp4|mkv}`; burada yalnızca
 //! UI için gruplama, toplamlar ve arama filtresi üretilir.
 
 use crate::download::DownloadRecord;

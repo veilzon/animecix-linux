@@ -19,6 +19,9 @@ mod follow_store;
 #[allow(dead_code)]
 #[path = "../http.rs"]
 mod http;
+#[allow(dead_code)]
+#[path = "../version.rs"]
+mod version;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -121,7 +124,7 @@ fn parse_args() -> Result<Args, String> {
             "--dry-run" => args.dry_run = true,
             "--verbose" | "-v" => args.verbose = true,
             "--version" | "-V" => {
-                println!("animecix-calendar {}", env!("CARGO_PKG_VERSION"));
+                println!("animecix-calendar {}", crate::version::APP_VERSION);
                 std::process::exit(0);
             }
             "--help" | "-h" => {
@@ -137,7 +140,7 @@ fn parse_args() -> Result<Args, String> {
                      --now EPOCH|ISO  test için saati sabitle\n\
                      --interval DK    kontrol aralığını geçici olarak değiştir\n\
                      --data-dir DIZIN takip verisi dizinini değiştir",
-                    env!("CARGO_PKG_VERSION")
+                    crate::version::APP_VERSION
                 );
                 std::process::exit(0);
             }
@@ -172,7 +175,7 @@ fn parse_args() -> Result<Args, String> {
 
 fn check() {
     let settings = load_settings();
-    println!("animecix-calendar {}", env!("CARGO_PKG_VERSION"));
+    println!("animecix-calendar {}", crate::version::APP_VERSION);
     println!("takip dizini: {}", follow_store::data_dir().display());
     println!("follows: {}", follow_store::follows_path().display());
     println!("ledger: {}", follow_store::ledger_path().display());
@@ -212,7 +215,7 @@ fn run_once_mode(args: &Args) -> i32 {
     };
     let now = args.now.unwrap_or_else(follow_store::now_secs);
     let mut status = follow_store::load_daemon_status();
-    status.version = env!("CARGO_PKG_VERSION").to_string();
+    status.version = crate::version::APP_VERSION.to_string();
     status.pid = std::process::id();
     status.last_check = now;
     status.running = false;
@@ -241,7 +244,7 @@ fn run_daemon(args: &Args) {
         return;
     };
     let mut status = follow_store::DaemonStatus {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: crate::version::APP_VERSION.to_string(),
         pid: std::process::id(),
         started_at: follow_store::now_secs(),
         running: true,

@@ -11,7 +11,7 @@ on:
       tag:
         description: "Sürüm etiketi (örn. v1.4.6)"
         required: true
-        default: "v1.4.9"
+        default: "v1.5.0"
 
 permissions:
   contents: write
@@ -51,7 +51,7 @@ jobs:
 
       - name: Native paket üret
         run: |
-          VER=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
+          VER=$(cat VERSION)
           echo "VER=$VER" >> "$GITHUB_ENV"
           chown -R builder:builder "$GITHUB_WORKSPACE"
           mkdir -p /tmp/archpkg

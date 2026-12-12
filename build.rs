@@ -1,5 +1,44 @@
-//! Boş build betiği (yer tutucu).
+//! Derleme zamanı sürüm enjeksiyonu.
 //!
-//! Eskiden NVIDIA NIM anahtarı gömülürdü; komut paleti kökten kaldırılınca
-//! betik işlevsiz kaldı. Dosya, Cargo build-betiği kancası olarak durur.
-fn main() {}
+//! `Cargo.toml` semver olduğu için yalnız üç parça taşıyabilir. 1.5.0'dan
+//! sonraki dört parçalı sürümler `VERSION` dosyasında tutulur ve çalışan
+//! uygulamaya `ANIMECIX_VERSION` olarak gömülür. Böylece AppImage
+//! güncelleyicisi kendi sürümünü doğru bilir ve sonsuz güncelleme döngüsü
+//! oluşmaz.
+use std::path::Path;
+
+fn main() {
+    println!("cargo:rerun-if-changed=VERSION");
+    println!("cargo:rerun-if-env-changed=ANIMECIX_VERSION");
+
+    let version = std::env::var("ANIMECIX_VERSION")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            std::fs::read_to_string(Path::new("VERSION"))
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        })
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+
+    validate(&version);
+    println!("cargo:rustc-env=ANIMECIX_VERSION={version}");
+}
+
+fn validate(version: &str) {
+    let parts: Vec<&str> = version.split('.').collect();
+    let numeric = parts
+        .iter()
+        .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    if !numeric || !(3..=4).contains(&parts.len()) {
+        panic!("VERSION/ANIMECIX_VERSION geçersiz: {version:?} (3 veya 4 sayısal parça)");
+    }
+    if parts.len() == 4 {
+        let build = parts[3];
+        if build.len() != 4 || build == "0000" {
+            panic!("4. sürüm parçası 0001-9999 arası dört haneli olmalı: {version:?}");
+        }
+    }
+}

@@ -1,4 +1,5 @@
 use gtk::prelude::*;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -158,7 +159,13 @@ impl App {
         let fansubs_for_rest = fansubs.clone();
         let (qtx, qrx) = std::sync::mpsc::channel::<(i64, String)>();
         for fs in &fansubs {
-            if fs.template_id == crate::veilzonsubs::TEMPLATE_ID {
+            if crate::veilzonsubs::is_client_source(fs) {
+                // Ölçüm yok; kaynak her zaman 1080p. Dialog ilk karede
+                // doğru etiketi görsün diye sonucu hemen gönder.
+                let _ = qtx.send((
+                    fs.template_id,
+                    crate::veilzonsubs::STATIC_QUALITY.to_string(),
+                ));
                 continue;
             }
             let client = self.client.clone();
@@ -238,11 +245,13 @@ impl App {
         rest: Vec<api::FansubInfo>,
         forced: Option<crate::play_quality::PlayQuality>,
     ) {
+        let source_detail = if crate::veilzonsubs::is_client_source(fs) {
+            fs.name.clone()
+        } else {
+            format!("{} · {:.1}★", fs.name, fs.rating)
+        };
         self.ops.info(
-            &format!(
-                "🎬 {} hazırlanıyor ({} · {:.1}★)…",
-                title.name, fs.name, fs.rating
-            ),
+            &format!("🎬 {} hazırlanıyor ({source_detail})…", title.name),
             "",
             std::time::Duration::from_secs(2),
         );
@@ -525,8 +534,12 @@ impl App {
         !media_loaded && core_idle && duration <= 0.0 && elapsed_secs >= threshold_secs
     }
 
-    pub(crate) fn socket_timeout_hit(elapsed_secs: u64, socket_seen: bool) -> bool {
-        !socket_seen && elapsed_secs >= Self::SOCKET_TIMEOUT_SECS
+    pub(crate) fn socket_timeout_hit(
+        elapsed_secs: u64,
+        socket_seen: bool,
+        limit_secs: u64,
+    ) -> bool {
+        !socket_seen && elapsed_secs >= limit_secs
     }
 
     /// Yerel indirilmiş dosyayı mevcut mpv/RPC supervisor'ıyla oynatır.
@@ -786,24 +799,33 @@ impl App {
         *self.opening_op_id.borrow_mut() = Some(op_id.clone());
         *self.opening_op_shown_at.borrow_mut() = Some(std::time::Instant::now());
 
+        let failed_op: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let app_ready = app_weak.clone();
         let op_ready = op_id.clone();
+        let media_title_ready = media_title.clone();
+        let failed_ready = failed_op.clone();
         let on_ready: Rc<dyn Fn()> = Rc::new(move || {
             let Some(app) = app_ready.upgrade() else {
                 return;
             };
-            if app.opening_op_id.borrow().as_deref() != Some(op_ready.as_str()) {
+            let is_current = app.opening_op_id.borrow().as_deref() == Some(op_ready.as_str())
+                || failed_ready.borrow().as_deref() == Some(op_ready.as_str());
+            if !is_current {
                 return;
             }
-            // Gömülü oynatıcıda video hazır olunca satır hemen kapanır;
-            // 10 sn minimumu harici mpv'nin geç açılma telafisiydi.
+            // Geç gelen ilk kare, daha önce gösterilmiş "Açılamadı" satırını
+            // da düzeltebilmeli. `begin` terminal satırı yeniden çalışır hale
+            // getirir; ardından Done'a çekiyoruz.
+            app.ops.begin(&op_ready, "Oynatılıyor", &media_title_ready);
             app.ops
                 .finish(&op_ready, OperationState::Done, std::time::Duration::ZERO);
+            failed_ready.borrow_mut().take();
             app.opening_op_id.borrow_mut().take();
             app.opening_op_shown_at.borrow_mut().take();
         });
         let app_term = app_weak.clone();
         let op_term = op_id.clone();
+        let failed_term = failed_op.clone();
         let on_terminal: Rc<dyn Fn(PlayTerminal, String)> = Rc::new(move |state, msg| {
             let Some(app) = app_term.upgrade() else {
                 return;
@@ -815,6 +837,7 @@ impl App {
                 PlayTerminal::Done => {
                     app.ops
                         .finish(&op_term, OperationState::Done, std::time::Duration::ZERO);
+                    failed_term.borrow_mut().take();
                 }
                 PlayTerminal::Failed => {
                     app.ops.begin(&op_term, "Açılamadı", &msg);
@@ -823,6 +846,9 @@ impl App {
                         OperationState::Error,
                         std::time::Duration::from_secs(6),
                     );
+                    // Satır görünür kalsın; geç gelen ilk kare aynı kimlikle
+                    // Done'a çevirebilsin diye hatırla.
+                    failed_term.borrow_mut().replace(op_term.clone());
                 }
             }
             app.opening_op_id.borrow_mut().take();
@@ -1577,6 +1603,7 @@ impl App {
                             }
                         }
                     };
+                    let wait_c = crate::app::player::source::wait_secs_for_url(patience_c, &url);
                     let _ = std::fs::remove_file(&sock_path_c);
                     let mut cmd = std::process::Command::new("mpv");
                     cmd.arg("--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -1607,7 +1634,7 @@ impl App {
                         .arg("--cache-pause-wait=3")
                         .arg("--cache-secs=120")
                         .arg("--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
-                        .arg("--network-timeout=10")
+                        .arg(format!("--network-timeout={wait_c}"))
                         .arg(format!("--hwdec={}", crate::api::hwdec_mpv_value(&hwdec_c)))
                         .args(crate::api::upscale_mpv_args(&upscale_c, match upscale_c.as_str() {
                             "hafif" => crate::app::resolve_upscale_shader("Anime4K_Upscale_DTD_x2.glsl"),
@@ -1729,7 +1756,7 @@ impl App {
                                 idle >= 1.0,
                                 dur,
                                 media_loaded,
-                                patience_c,
+                                wait_c,
                             ) {
                                 eprintln!("[SUP] kaynak hiç yüklemedi (idle+duration=0, {}sn), sonraki kaynağa geçiliyor (ep={}, kaynak={})", elapsed_secs, episode, i);
                                 let _ = play_tx_c.send(PlayEvent::Info(
@@ -1796,7 +1823,12 @@ impl App {
                                 }
                             }
                         }
-                        if Self::socket_timeout_hit(start.elapsed().as_secs(), playing) {
+                        let socket_limit = wait_c.max(Self::SOCKET_TIMEOUT_SECS);
+                        if Self::socket_timeout_hit(
+                            start.elapsed().as_secs(),
+                            playing,
+                            socket_limit,
+                        ) {
                             break;
                         }
                         std::thread::sleep(std::time::Duration::from_millis(250));

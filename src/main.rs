@@ -33,6 +33,7 @@ mod theme;
 mod ui;
 mod update;
 mod veilzonsubs;
+mod version;
 mod watch_party;
 
 use adw::prelude::*;

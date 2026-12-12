@@ -13,7 +13,7 @@ const UPDATE_REPO: &str = "veilzon/animecix-linux";
 const ASSET_APPIMAGE: &str = "AnimeciX-x86_64.AppImage";
 const GENTOO_UPDATE_COMMAND: &str =
     "sudo emaint sync -r animecix\nsudo emerge -avu media-video/animecix";
-pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const CURRENT_VERSION: &str = crate::version::APP_VERSION;
 
 #[derive(Deserialize)]
 struct GithubAsset {
@@ -1105,6 +1105,18 @@ mod tests {
         assert!(!needs_update("3.0.0", "3.0.0"));
         assert!(!needs_update("v3.0.0", "3.0.0"));
         assert!(needs_update("3.0.0", "v3.0.1"));
+    }
+
+    #[test]
+    fn four_part_versions_order_numerically() {
+        assert!(needs_update("1.5.0", "1.5.0.0001"));
+        assert!(needs_update("1.5.0.0001", "1.5.0.0002"));
+        assert!(!needs_update("1.5.0.0002", "1.5.0.0001"));
+        assert!(needs_update("1.5.0.9999", "1.5.1.0001"));
+        // Uygulama karşılaştırıcısında .0000 ek segment sıfır sayılır.
+        assert!(!needs_update("1.5.0", "1.5.0.0000"));
+        // Sonek sayısal değilse 0'a düşer; 4. parça saf sayı olmalı.
+        assert!(!needs_update("1.5.0", "1.5.0.0001-rc1"));
     }
 
     #[test]

@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0" date="2026-12-12">
+      <description>
+        <p>Kaynak sabrı: Gömülü oynatıcı artık ilk açılışta ayarı 8 saniyeye kırpmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye bekleniyor. mpv'nin ağ zaman aşımı da aynı değerden türetiliyor.</p>
+      </description>
+    </release>
     <release version="1.4.9" date="2026-12-12">
       <description>
         <p>VeilzonSubs kaynağı: K-On! OVA (S1 OVA) ve K-On!! (S2 1–26 + S2 OVA) bölümleri oynatılırken kaynak/fansub seçicide görünür. Sabit yönlendirici üzerinden doğrudan MKV açılır; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı. Katalog 5 dk cache'li; eksik dosyada “degraded” işaretlenir.</p>

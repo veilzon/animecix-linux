@@ -170,12 +170,12 @@ libmpv ve bağımlılıkları paketin içinde gelir. Minimal aria2 de paket içi
 ### Debian / Ubuntu (.deb)
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix_1.4.9_amd64.deb` dosyasını indir veya doğrudan:
+`animecix_1.5.0_amd64.deb` dosyasını indir veya doğrudan:
 
-[**animecix_1.4.9_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.9/animecix_1.4.9_amd64.deb)
+[**animecix_1.5.0_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0/animecix_1.5.0_amd64.deb)
 
 ```bash
-sudo apt install ./animecix_1.4.9_amd64.deb
+sudo apt install ./animecix_1.5.0_amd64.deb
 ```
 
 Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0` ve `aria2`
@@ -205,12 +205,12 @@ sudo dnf upgrade animecix
 #### Doğrudan RPM
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix-1.4.9-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
+`animecix-1.5.0-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
 
-[**animecix-1.4.9-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.4.9/animecix-1.4.9-1.fc40.x86_64.rpm)
+[**animecix-1.5.0-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0/animecix-1.5.0-1.fc40.x86_64.rpm)
 
 ```bash
-sudo dnf install ./animecix-1.4.9-1.fc40.x86_64.rpm
+sudo dnf install ./animecix-1.5.0-1.fc40.x86_64.rpm
 ```
 
 Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita` ve `aria2`
@@ -343,9 +343,11 @@ Kaynaktan derlenen sürümde otomatik güncelleme devre dışıdır.
 
 Sürüm hazırlığı:
 
-1. `Cargo.toml`, `CHANGELOG.md` ve uygulama içi `changelog_items` metnini güncelle;
-   ardından `python3 packaging/update-metainfo.py --write` ile Flatpak/AppStream
-   metainfo sürümünü eşitle.
+1. `VERSION`, `Cargo.toml` (yalnız ilk üç parça), `CHANGELOG.md` ve uygulama içi
+   `changelog_items` metnini güncelle; ardından
+   `python3 packaging/update-metainfo.py --write` ile Flatpak/AppStream
+   metainfo sürümünü eşitle. 1.5.0'dan sonraki sürümler dört parçalıdır
+   (`1.5.0.0001`); dördüncü parça 0001–9999 aralığında dört hanelidir.
 2. Testleri çalıştır:
 
    ```bash
@@ -361,6 +363,11 @@ Sürüm hazırlığı:
    git tag -a vX.Y.Z -m "AnimeciX vX.Y.Z"
    git push origin main vX.Y.Z
    ```
+
+   Tag adı `VERSION` dosyasındaki değerle birebir aynı olmalıdır; Cargo sürümü
+   yalnız ilk üç parçayı taşır. COPR derlemesi için
+   `packaging/rpm/animecix.spec` içindeki `Version` alanını da aynı değere
+   getirin.
 
 4. AppImage release artefaktı CI'da üretilir; yerel deneme için
    `build_appimage.sh` kullanılabilir:

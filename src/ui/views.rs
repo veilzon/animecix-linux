@@ -1779,7 +1779,7 @@ impl SettingsView {
         ver_row.set_title("Sürüm Numarası");
         ver_row.set_subtitle(&format!(
             "AnimeciX Masaüstü İstemcisi  •  v{}",
-            env!("CARGO_PKG_VERSION")
+            crate::version::APP_VERSION
         ));
 
         let ver_badge = gtk::Label::new(Some(if flatpak { "Flatpak" } else { "Güncel ✓" }));

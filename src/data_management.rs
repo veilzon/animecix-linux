@@ -144,7 +144,7 @@ pub fn export_bundle(paths: &DataPaths, dest: &Path) -> Result<BackupSummary, St
     let bundle = BackupBundle {
         format: FORMAT.to_string(),
         format_version: FORMAT_VERSION,
-        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        app_version: crate::version::APP_VERSION.to_string(),
         exported_at: now_secs(),
         state,
         settings,

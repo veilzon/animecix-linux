@@ -1,4 +1,24 @@
-# Changelog — v1.4.9 (güncel sürüm notları)
+# Changelog — v1.5.0 (güncel sürüm notları)
+
+- **Kaynak sabrı:** Gömülü oynatıcı artık ilk açılışta ayarı 8 saniyeye
+  kırpmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye
+  bekleniyor. mpv'nin ağ zaman aşımı da aynı değerden türetiliyor.
+- **Geç açılan kaynak:** Zaman aşımı sonrası takılı kalan spinner ve “Bölüm
+  hiçbir kaynakta açılamadı” hatası düzeltildi; kaynak geç de açılsa ilk kare
+  geldiğinde yükleme göstergesi ve hata temizleniyor.
+- **İndirme kalitesi:** 1080p isteği artık sessizce 720p'ye düşmüyor; kalite
+  doğrulanamıyorsa indirme net hata veriyor. Boş kalite etiketi istenen
+  kaliteyle yanlışlıkla doldurulmuyor.
+- **VeilzonSubs indirme:** K-On OVA bölümleri indirme listesinde VeilzonSubs
+  olarak görünüyor; 1080p dosya doğrudan indiriliyor, kalite ölçümü
+  atlanıyor ve dosya `.mkv` uzantısıyla kaydediliyor.
+- **Kaynak seçici:** VeilzonSubs için 5 yıldız yerine “Yeni” etiketi
+  gösteriliyor; üzerine gelince kaynağın yalnızca bu istemcide bulunduğu ve
+  geliştirici tarafından hazırlandığı açıklanıyor.
+- **Sürüm altyapısı:** 1.5.0'dan sonraki sürümler dört parçalı olacak
+  (`1.5.0.0001`); `VERSION` dosyası ve derleme zamanı enjeksiyonu eklendi.
+
+# Changelog — v1.4.9
 
 - **VeilzonSubs kaynağı:** K-On! OVA (S1 OVA) ve K-On!! (S2 1–26 + S2 OVA)
   bölümleri oynatılırken kaynak/fansub seçicide görünür. Sabit yönlendirici

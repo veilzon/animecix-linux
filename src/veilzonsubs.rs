@@ -21,6 +21,12 @@ use crate::api::{Episode as AppEpisode, FansubInfo, FansubMirror, Title};
 pub const BASE_URL: &str = "https://veilzonsubs-con.serveousercontent.com/";
 pub const USER_AGENT: &str = "veilzonsubs-client/1.0";
 pub const EXPECTED_FILES: usize = 28;
+/// VeilzonSubs dosyaları her zaman 1080p HEVC; ölçüm gerekmez.
+pub const STATIC_QUALITY: &str = "1080p";
+/// Kaynak seçicide yıldız yerine gösterilen istemciye özel etiket.
+pub const CLIENT_SOURCE_BADGE: &str = "Yeni";
+pub const CLIENT_SOURCE_HINT: &str =
+    "Bu kaynak yalnızca bu istemcide bulunur; geliştirici tarafından hazırlanmıştır.";
 const CATALOG_TTL: Duration = Duration::from_secs(5 * 60);
 const DEGRADED_TTL: Duration = Duration::from_secs(60);
 
@@ -82,6 +88,7 @@ impl SourceError {
 #[async_trait]
 pub trait Source {
     async fn catalog(&self) -> Result<Vec<Series>, SourceError>;
+    #[allow(dead_code)] // Test/alternatif yol; üretim URL'si url_for_filename kullanır.
     fn stream_url(&self, ep: &Episode) -> Result<Url, SourceError>;
 }
 
@@ -317,21 +324,53 @@ pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
     }
 }
 
+pub fn is_direct_url(url: &str) -> bool {
+    url.starts_with(BASE_URL) || url.contains("serveousercontent.com")
+}
+
+/// İstemciye özel sentetik kaynak mı? API fansub'ları bu kimliği kullanmaz.
+pub fn is_client_source(fs: &FansubInfo) -> bool {
+    fs.template_id == TEMPLATE_ID
+}
+
+pub fn source_badge(fs: &FansubInfo) -> Option<&'static str> {
+    is_client_source(fs).then_some(CLIENT_SOURCE_BADGE)
+}
+
+/// Sabit yönlendirici + dosya adı. 302 hedefi çözülmez.
+pub fn url_for_filename(filename: &str) -> Option<String> {
+    Url::parse(BASE_URL)
+        .ok()?
+        .join(filename)
+        .ok()
+        .map(|u| u.to_string())
+}
+
+/// K-On bölümü için sentetik kaynağı listeye ekler. `prefer_first`
+/// indirmede 1080p doğrudan kaynağın otomatik seçilmesini sağlar.
+pub fn attach_for_episode(
+    list: &mut Vec<FansubInfo>,
+    title: &Title,
+    ep: &AppEpisode,
+    prefer_first: bool,
+) {
+    let Some(fs) = fansub_for_episode(title, ep) else {
+        return;
+    };
+    if list.iter().any(|f| f.template_id == fs.template_id) {
+        return;
+    }
+    if prefer_first {
+        list.insert(0, fs);
+    } else {
+        list.push(fs);
+    }
+}
+
 /// K-On bölümü için kaynak seçicide görünecek sentetik fansub girdisi.
 pub fn fansub_for_episode(title: &Title, ep: &AppEpisode) -> Option<FansubInfo> {
     let filename = filename_for_episode(title, ep)?;
-    // URL'yi Source trait'inin kuralıyla üret (sabit base + dosya adı).
-    let source = VeilzonSubs::new().ok()?;
-    let model = Episode {
-        id: filename.clone(),
-        title: String::new(),
-        number: None,
-        kind: EpisodeKind::Ova,
-        stream_url: filename,
-        audio: vec!["ja".into()],
-        subtitles: vec!["tr".into()],
-    };
-    let url = source.stream_url(&model).ok()?.to_string();
+    let url = url_for_filename(&filename)?;
     Some(FansubInfo {
         template_id: TEMPLATE_ID,
         name: "VeilzonSubs".into(),
@@ -345,7 +384,7 @@ pub fn fansub_for_episode(title: &Title, ep: &AppEpisode) -> Option<FansubInfo> 
             id: 1,
             host: "veilzonsubs".into(),
             url,
-            quality: Some("1080p".into()),
+            quality: Some(STATIC_QUALITY.into()),
             approved: true,
         }],
     })
@@ -486,6 +525,59 @@ mod tests {
             .mirrors[0]
             .url
             .ends_with("/S2-05.mkv"));
+    }
+
+    #[test]
+    fn direct_url_and_static_quality_are_explicit() {
+        assert!(is_direct_url(&format!("{BASE_URL}S2-01.mkv")));
+        assert!(!is_direct_url("https://cdn.example/v.mp4"));
+        assert_eq!(STATIC_QUALITY, "1080p");
+        assert_eq!(
+            url_for_filename("S2-05.mkv").unwrap(),
+            format!("{BASE_URL}S2-05.mkv")
+        );
+    }
+
+    #[test]
+    fn client_source_has_new_badge_not_stars() {
+        let title = crate::api::Title {
+            id: KON_ANIMECIX_ID,
+            name: "K-On!!".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let ep = crate::api::Episode {
+            season: 2,
+            episode: 5,
+            name: "5. Bölüm".into(),
+        };
+        let fs = fansub_for_episode(&title, &ep).unwrap();
+        assert_eq!(source_badge(&fs), Some("Yeni"));
+        assert!(CLIENT_SOURCE_HINT.contains("yalnızca bu istemcide"));
+        let mut other = fs.clone();
+        other.template_id = 42;
+        assert_eq!(source_badge(&other), None);
+    }
+
+    #[test]
+    fn attach_adds_client_source_once() {
+        let title = crate::api::Title {
+            id: KON_ANIMECIX_ID,
+            name: "K-On!!".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let ep = crate::api::Episode {
+            season: 2,
+            episode: 5,
+            name: "5. Bölüm".into(),
+        };
+        let mut list = Vec::new();
+        attach_for_episode(&mut list, &title, &ep, false);
+        assert_eq!(list.len(), 1);
+        assert!(is_client_source(&list[0]));
+        attach_for_episode(&mut list, &title, &ep, false);
+        assert_eq!(list.len(), 1, "aynı sentetik kaynak iki kez eklenmemeli");
     }
 
     #[test]

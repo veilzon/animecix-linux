@@ -70,7 +70,11 @@ fn fansub_card(fs: &FansubInfo, selected: bool) -> gtk::Button {
     name.set_xalign(0.0);
     name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     hbox.append(&name);
-    if fs.rating > 0.0 {
+    if let Some(badge) = crate::veilzonsubs::source_badge(fs) {
+        let new_lbl = gtk::Label::new(Some(badge));
+        new_lbl.add_css_class("new-pill");
+        hbox.append(&new_lbl);
+    } else if fs.rating > 0.0 {
         let rate = gtk::Label::new(Some(&format!("★ {:.1}", fs.rating)));
         rate.add_css_class("accent");
         hbox.append(&rate);
@@ -81,6 +85,9 @@ fn fansub_card(fs: &FansubInfo, selected: bool) -> gtk::Button {
         hbox.append(&old);
     }
     row.set_child(Some(&hbox));
+    if crate::veilzonsubs::is_client_source(fs) {
+        row.set_tooltip_text(Some(crate::veilzonsubs::CLIENT_SOURCE_HINT));
+    }
     row
 }
 
@@ -466,6 +473,9 @@ fn build_summary(
             title_type, ep.season, ep.episode, &ep.name,
         );
         let txt = match choice.get(pos).and_then(|c| c.as_ref()) {
+            Some(fs) if crate::veilzonsubs::is_client_source(fs) => {
+                format!("{} → {} (Yeni)", ep_label, fs.name)
+            }
             Some(fs) => format!("{} → {} ({:.1}★)", ep_label, fs.name, fs.rating),
             None => format!("{ep_label} → atlanacak"),
         };

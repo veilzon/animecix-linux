@@ -2582,6 +2582,11 @@ impl Client {
     }
 
     fn resolve_embed(&self, url: &str) -> Result<String, String> {
+        // VeilzonSubs doğrudan MKV yönlendiricisidir; embed host gibi
+        // çözülmeye çalışılmamalı. 302 hedefi mpv/indirme katmanında izlenir.
+        if crate::veilzonsubs::is_direct_url(url) {
+            return Ok(url.to_string());
+        }
         if let Some(link) = crate::mega::parse_link(url) {
             let proxy = crate::mega::start_proxy(link)?;
             let local = proxy.url.clone();
@@ -2708,6 +2713,17 @@ impl Client {
         }
     }
 
+    /// İstenen kalite, bulunan etiketi kabul ediyor mu? `best` serbesttir;
+    /// `1080p` asla 720p/480p'ye sessizce düşmez.
+    pub fn quality_accepts(requested: &str, found: &str) -> bool {
+        match requested {
+            "1080p" => found == "1080p",
+            "720p" => found == "720p" || found == "480p",
+            "480p" => found == "480p",
+            _ => true,
+        }
+    }
+
     /// Kalite tercihi → etiket öncelik sırası. "best" hepsinin üst kümesidir.
     pub fn quality_preference(quality: &str) -> Vec<&'static str> {
         match quality {
@@ -2735,6 +2751,7 @@ impl Client {
     #[allow(dead_code)] // İndirme kalite politikası testlerle korunuyor.
     pub fn pick_strict(urls: &[(String, String)], quality: &str) -> Option<(String, String)> {
         match quality {
+            "1080p" => urls.iter().find(|(l, _)| l == "1080p").cloned(),
             "480p" => urls.iter().find(|(l, _)| l == "480p").cloned(),
             "720p" => urls
                 .iter()
@@ -2792,7 +2809,7 @@ impl Client {
         }
     }
 
-    fn resolution_from_quality(q: Option<&str>) -> Option<String> {
+    pub(crate) fn resolution_from_quality(q: Option<&str>) -> Option<String> {
         let q = q?;
         let lower = q.to_ascii_lowercase();
         ["1080p", "720p", "480p"]
@@ -2804,6 +2821,9 @@ impl Client {
     /// Fansub seçim kartında gösterilecek en iyi kalite etiketi.
     /// tau için tek API isteği; diğer hostlarda mirror kalite alanı varsa.
     pub fn probe_fansub_quality(&self, fs: &FansubInfo) -> Option<String> {
+        if crate::veilzonsubs::is_client_source(fs) {
+            return Some(crate::veilzonsubs::STATIC_QUALITY.to_string());
+        }
         for m in &fs.mirrors {
             if let Some(q) = Self::resolution_from_quality(m.quality.as_deref()) {
                 return Some(q);
@@ -2910,11 +2930,7 @@ impl Client {
     ) -> Result<(String, String), String> {
         if parse_tau_embed(mirror_url).is_some() {
             let (label, url) = self.resolve_mirror_quality(mirror_url, quality)?;
-            let ok = match quality {
-                "480p" => label == "480p",
-                "720p" => label == "720p" || label == "480p",
-                _ => true,
-            };
+            let ok = Self::quality_accepts(quality, &label);
             return if ok {
                 Ok((label, url))
             } else {
@@ -5992,6 +6008,48 @@ mod tests {
         assert_eq!(
             super::Client::pick_strict(&mixed, "480p"),
             Some(("480p".to_string(), "u480".to_string()))
+        );
+    }
+
+    #[test]
+    fn explicit_1080p_never_accepts_720p() {
+        assert!(super::Client::quality_accepts("1080p", "1080p"));
+        assert!(!super::Client::quality_accepts("1080p", "720p"));
+        assert!(!super::Client::quality_accepts("1080p", "480p"));
+        assert!(super::Client::quality_accepts("720p", "480p"));
+        assert!(!super::Client::quality_accepts("720p", "1080p"));
+        assert!(super::Client::quality_accepts("best", "720p"));
+        let only720 = vec![("720p".to_string(), "u720".to_string())];
+        assert_eq!(super::Client::pick_strict(&only720, "1080p"), None);
+    }
+
+    #[test]
+    fn direct_veilzon_url_passes_through_resolver() {
+        let client = super::Client::new();
+        let url = "https://veilzonsubs-con.serveousercontent.com/S2-01.mkv";
+        let (label, resolved) = client
+            .resolve_mirror_quality_strict(url, "1080p")
+            .expect("doğrudan URL çözülmeli");
+        assert!(label.is_empty());
+        assert_eq!(resolved, url);
+    }
+
+    #[test]
+    fn client_source_quality_is_static_1080() {
+        let fs = super::FansubInfo {
+            template_id: crate::veilzonsubs::TEMPLATE_ID,
+            name: "VeilzonSubs".into(),
+            rating: 5.0,
+            total_votes: 0,
+            language: "tr".into(),
+            approved_only: true,
+            mirror_count: 1,
+            hosts: vec!["veilzonsubs".into()],
+            mirrors: vec![],
+        };
+        assert_eq!(
+            super::Client::new().probe_fansub_quality(&fs),
+            Some("1080p".to_string())
         );
     }
 

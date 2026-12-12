@@ -141,6 +141,18 @@
                     font-weight: bold;
                 }
 
+                /* === İstemciye özel kaynak rozeti === */
+                .new-pill {
+                    background-color: alpha(@accent_color, 0.16);
+                    border: 1px solid alpha(@accent_color, 0.40);
+                    border-radius: 999px;
+                    padding: 2px 10px;
+                    color: @accent_color;
+                    font-size: 0.74em;
+                    font-weight: 800;
+                    letter-spacing: 0.03em;
+                }
+
                 /* === Tek Seferlik İpucu Kartı === */                .tip-banner {
                     background-color: alpha(@accent_color, 0.1);
                     border: 1px solid alpha(@accent_color, 0.28);

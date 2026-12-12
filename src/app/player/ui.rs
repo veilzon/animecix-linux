@@ -660,6 +660,14 @@ mod tests {
     }
 
     #[test]
+    fn global_css_has_client_source_pill() {
+        let css = include_str!("../../../assets/style.css");
+        assert!(css.contains(".new-pill"));
+        assert!(css.contains("border-radius: 999px"));
+        assert!(!super::player_css().contains(".new-pill"));
+    }
+
+    #[test]
     fn player_icons_are_bundled() {
         const ICONS: &[&str] = &[
             "go-previous-symbolic",

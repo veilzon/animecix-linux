@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AppStream/Flatpak metainfo sürüm kaydını Cargo.toml ile eşitler.
+"""AppStream/Flatpak metainfo sürüm kaydını VERSION ile eşitler.
 
 Kullanım:
   python3 packaging/update-metainfo.py --check   # CI kapısı
@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 META = ROOT / "packaging" / "flatpak" / "io.github.veilzon.AnimeciX.metainfo.xml"
 CHANGELOG = ROOT / "CHANGELOG.md"
 CARGO = ROOT / "Cargo.toml"
+VERSION_FILE = ROOT / "VERSION"
 
 
 def cargo_version() -> str:
@@ -28,6 +29,20 @@ def cargo_version() -> str:
         if m:
             return m.group(1)
     raise SystemExit("Cargo.toml içinde sürüm bulunamadı")
+
+
+def release_version() -> str:
+    if VERSION_FILE.exists():
+        version = VERSION_FILE.read_text(encoding="utf-8").strip()
+        if version:
+            cargo = cargo_version()
+            if version != cargo and not version.startswith(cargo + "."):
+                raise SystemExit(
+                    f"VERSION {version}, Cargo.toml {cargo} ile uyumsuz "
+                    "(Cargo ilk üç parça olmalı)"
+                )
+            return version
+    return cargo_version()
 
 
 def latest_release(text: str) -> str | None:
@@ -84,7 +99,7 @@ def main() -> int:
     group.add_argument("--check", action="store_true", help="güncel değilse hata ver")
     args = ap.parse_args()
 
-    version = cargo_version()
+    version = release_version()
     text = META.read_text(encoding="utf-8")
     latest = latest_release(text)
 
@@ -94,7 +109,7 @@ def main() -> int:
 
     if args.check or not args.write:
         print(
-            f"HATA: metainfo en son sürüm {latest}, Cargo.toml {version}. "
+            f"HATA: metainfo en son sürüm {latest}, VERSION {version}. "
             "`python3 packaging/update-metainfo.py --write` çalıştırın.",
             file=sys.stderr,
         )

@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.4.9
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -119,6 +119,12 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0-1
+- AnimeciX 1.5.0 COPR paketi
+- Kaynak sabri ayari ve gec acilan kaynak/spinner duzeltmeleri
+- 1080p indirme kalitesi ve VeilzonSubs indirme destegi
+- Kaynak secicide Yeni rozeti
+
 * Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.9-1
 - AnimeciX 1.4.9 COPR paketi
 - VeilzonSubs K-On kaynak secenegi
