@@ -5861,6 +5861,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match v {
+        "1.4.9" => Some((
+            "Yenilikler (v1.4.9)",
+            vec![
+                "VeilzonSubs kaynağı: K-On! S1 OVA ve K-On!! S2 1–26 + OVA bölümleri kaynak/fansub seçicide görünür; sabit HTTP yönlendiricisi üzerinden doğrudan oynatılır.",
+                "K-On kaynağı 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı taşır; Türkçe altyazı track'i açılışta otomatik seçilir.",
+                "Klipler rafı: spoiler katmanı kart sınırlarına kilitlendi, kart genişlikleri eşitlendi ve alt boşluk azaltıldı.",
+                "Klipler rafı artık fareyle basılı tutup sürüklenerek kaydırılabilir.",
+            ],
+        )),
         "1.4.8" => Some((
             "Yenilikler (v1.4.8)",
             vec![

@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.4.8
+Version:        1.4.9
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -119,6 +119,11 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.9-1
+- AnimeciX 1.4.9 COPR paketi
+- VeilzonSubs K-On kaynak secenegi
+- Klipler rafi tasma, bosluk ve fare ile kaydirma duzeltmeleri
+
 * Sat Dec 12 2026 veilzon <veilzon@users.noreply.github.com> - 1.4.8-1
 - AnimeciX 1.4.8 COPR paketi
 - Klipler rafi ve uygulama ici klip oynatici

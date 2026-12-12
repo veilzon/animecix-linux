@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.4.9" date="2026-12-12">
+      <description>
+        <p>VeilzonSubs kaynağı: K-On! OVA (S1 OVA) ve K-On!! (S2 1–26 + S2 OVA) bölümleri oynatılırken kaynak/fansub seçicide görünür. Sabit yönlendirici üzerinden doğrudan MKV açılır; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı. Katalog 5 dk cache'li; eksik dosyada “degraded” işaretlenir.</p>
+      </description>
+    </release>
     <release version="1.4.8" date="2026-12-12">
       <description>
         <p>Klipler: Ana sayfaya topluluğun paylaştığı 9:16 klipler için yatay raf eklendi. Spoiler klipler kapalı açılır; karta tıklayınca klip, gömülü oynatıcıda yalnızca kendi süresi kadar oynatılır. Geçmiş/ilerleme kaydı oluşturmaz.</p>

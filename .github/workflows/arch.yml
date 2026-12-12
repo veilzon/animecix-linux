@@ -11,7 +11,7 @@ on:
       tag:
         description: "Sürüm etiketi (örn. v1.4.6)"
         required: true
-        default: "v1.4.8"
+        default: "v1.4.9"
 
 permissions:
   contents: write
