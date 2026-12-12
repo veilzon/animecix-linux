@@ -1,8 +1,9 @@
 use std::io;
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 pub mod ygg;
 
@@ -18,6 +19,9 @@ pub struct PeerLink {
 impl PeerLink {
     pub fn new(stream: TcpStream) -> io::Result<Self> {
         stream.set_nodelay(true)?;
+        // Yggdrasil/public peer kaybında write_all'ın sonsuza kadar
+        // bloklanmasını engelle; oturum thread'i kilitlenmesin.
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
         let writer = stream.try_clone()?;
         Ok(Self {
             writer: Mutex::new(writer),
@@ -30,6 +34,14 @@ impl PeerLink {
             .lock()
             .map_err(|_| io::Error::new(io::ErrorKind::Other, "peer kilidi zehirlendi"))?;
         write_frame(&mut *w, frame)
+    }
+
+    /// Bye gönderildikten sonra yazma yönünü kapat; karşı taraf EOF'u hemen
+    /// görsün (özellikle Yggdrasil üzerinden yarım kalan bağlantılarda).
+    pub fn shutdown_write(&self) {
+        if let Ok(w) = self.writer.lock() {
+            let _ = w.shutdown(Shutdown::Write);
+        }
     }
 
     pub fn reader(id: PeerId, stream: TcpStream, tx: Sender<(PeerId, Frame)>) -> JoinHandle<()> {

@@ -57,6 +57,8 @@ pub struct EmbedRequest {
     pub quality_map: HashMap<String, String>,
     pub plan: Option<SkipPlan>,
     pub saved_pos: Option<f64>,
+    /// Klip oynatımı: (başlangıç, bitiş) saniye. Normal bölümde None.
+    pub clip_range: Option<(f64, f64)>,
     pub upscale: String,
     pub hwdec: String,
     pub auto_fullscreen: bool,
@@ -89,6 +91,7 @@ struct PlayerState {
     load_started: Instant,
     patience_secs: u64,
     resume: Option<f64>,
+    clip_range: Option<(f64, f64)>,
     watched_marked: bool,
     host_saved: bool,
     auto_next_enabled: bool,
@@ -227,7 +230,7 @@ impl EmbeddedPlayer {
             p.set_pause(true);
             let pos = p.pos();
             let dur = p.dur();
-            if pos >= 1.0 {
+            if s.title.id != 0 && pos >= 1.0 {
                 s.progress
                     .borrow_mut()
                     .insert(s.progress_key.clone(), (pos, dur));
@@ -437,6 +440,7 @@ pub fn build(
         load_started: Instant::now(),
         patience_secs: req.patience_secs.max(10),
         resume: req.saved_pos,
+        clip_range: req.clip_range,
         watched_marked: false,
         host_saved: false,
         auto_next_enabled: req.auto_next,
@@ -2132,6 +2136,13 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         pos = p.pos();
         dur = p.dur();
         paused = p.paused();
+        // Klip: bitiş zamanında otomatik duraklat; bölüm sonu mantığına girmesin.
+        if !paused
+            && s.clip_range
+                .is_some_and(|(_, end)| end > 0.0 && pos >= end - 0.15)
+        {
+            p.set_pause(true);
+        }
         idle = p.idle();
         eof = p.eof();
         volume = p.volume();
@@ -2262,7 +2273,7 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
             s.ready_sent = true;
         }
 
-        if s.media_loaded && pos >= 1.0 {
+        if s.title.id != 0 && s.media_loaded && pos >= 1.0 {
             s.progress
                 .borrow_mut()
                 .insert(s.progress_key.clone(), (pos, dur));

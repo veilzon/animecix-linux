@@ -115,6 +115,7 @@ pub(crate) fn opening_finish_delay(elapsed: std::time::Duration) -> Option<std::
 
 pub enum Msg {
     Cats(Result<Vec<api::Category>, String>),
+    Clips(Result<Vec<api::Clip>, String>),
     Search(Result<Vec<Title>, String>),
     News(u32, Result<(Vec<api::NewsItem>, usize, u32), String>),
     Calendar(Result<Vec<api::CalendarDay>, String>),
@@ -199,6 +200,7 @@ pub struct App {
     pub covers: CoverManager,
     pub page_history: Rc<RefCell<Vec<Page>>>,
     pub cats: Rc<RefCell<Vec<api::Category>>>,
+    pub clips: Rc<RefCell<Vec<api::Clip>>>,
     pub search_results: Rc<RefCell<Vec<Title>>>,
     pub settings: Rc<RefCell<api::Settings>>,
     pub progress: Rc<RefCell<HashMap<String, (f64, f64)>>>,
@@ -690,6 +692,7 @@ impl App {
             covers,
             page_history: Rc::new(RefCell::new(vec![initial_page.clone()])),
             cats: Rc::new(RefCell::new(Vec::new())),
+            clips: Rc::new(RefCell::new(Vec::new())),
             search_results: Rc::new(RefCell::new(Vec::new())),
             settings: Rc::new(RefCell::new(initial_settings)),
             progress: Rc::new(RefCell::new(init_progress)),
@@ -1048,6 +1051,7 @@ impl App {
             covers: self.covers.clone_ref(),
             page_history: self.page_history.clone(),
             cats: self.cats.clone(),
+            clips: self.clips.clone(),
             search_results: self.search_results.clone(),
             settings: self.settings.clone(),
             progress: self.progress.clone(),
@@ -2164,6 +2168,117 @@ impl App {
         Some(root)
     }
 
+    fn build_clips_rail(&self, clips: &[api::Clip]) -> Option<gtk::Box> {
+        if clips.is_empty() {
+            return None;
+        }
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        header.set_valign(gtk::Align::Center);
+        let title = gtk::Label::new(Some("Klipler"));
+        title.add_css_class("title-2");
+        title.set_xalign(0.0);
+        let sub = gtk::Label::new(Some("Topluluğun paylaştığı kısa anlar"));
+        sub.add_css_class("dim-label");
+        sub.set_xalign(0.0);
+        header.append(&title);
+        header.append(&sub);
+        section.append(&header);
+
+        let scroller = gtk::ScrolledWindow::new();
+        scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        scroller.set_hexpand(true);
+        scroller.set_kinetic_scrolling(true);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.set_valign(gtk::Align::Start);
+        for clip in clips.iter().take(20) {
+            row.append(&self.create_clip_card(clip));
+        }
+        scroller.set_child(Some(&row));
+        section.append(&scroller);
+        Some(section)
+    }
+
+    fn create_clip_card(&self, clip: &api::Clip) -> gtk::Box {
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        card.add_css_class("clip-card");
+        card.set_size_request(160, -1);
+        card.set_valign(gtk::Align::Start);
+
+        let overlay = gtk::Overlay::new();
+        let image = clip
+            .title
+            .backdrop
+            .as_deref()
+            .or(clip.title.poster.as_deref());
+        let pic = self.lazy_cover_picture(image, 160, 284);
+        pic.add_css_class("clip-thumb");
+        overlay.set_child(Some(&pic));
+
+        let shield = gtk::CenterBox::new();
+        shield.add_css_class("clip-shield");
+        shield.set_hexpand(true);
+        shield.set_vexpand(true);
+        shield.set_size_request(160, 284);
+        let shield_inner = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        shield_inner.set_halign(gtk::Align::Center);
+        shield_inner.set_valign(gtk::Align::Center);
+        let spoiler = gtk::Label::new(Some("⚠  Spoiler olabilir"));
+        spoiler.add_css_class("clip-spoiler-label");
+        shield_inner.append(&spoiler);
+        let hint = gtk::Label::new(Some("Göstermek için dokun"));
+        hint.add_css_class("dim-label");
+        shield_inner.append(&hint);
+        shield.set_center_widget(Some(&shield_inner));
+        if clip.spoiler {
+            pic.set_opacity(0.22);
+            overlay.add_overlay(&shield);
+        } else {
+            shield.set_visible(false);
+        }
+
+        let name = gtk::Label::new(Some(&clip.title.name));
+        name.add_css_class("clip-name");
+        name.set_xalign(0.0);
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_single_line_mode(true);
+        name.set_max_width_chars(22);
+        let user = gtk::Label::new(Some(&format!("@{}", clip.user.name)));
+        user.add_css_class("dim-label");
+        user.set_xalign(0.0);
+        user.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        user.set_single_line_mode(true);
+        user.set_max_width_chars(22);
+        let meta = gtk::Label::new(Some(&format!("♥ {}   ▶ {}", clip.likes, clip.views)));
+        meta.add_css_class("dim-label");
+        meta.set_xalign(0.0);
+        card.append(&overlay);
+        card.append(&name);
+        card.append(&user);
+        card.append(&meta);
+        if let Some(caption) = clip.caption.as_deref().filter(|c| !c.trim().is_empty()) {
+            card.set_tooltip_text(Some(caption));
+        }
+
+        let revealed = Rc::new(Cell::new(false));
+        let gesture = gtk::GestureClick::new();
+        let this = self.clone_ref();
+        let clip_c = clip.clone();
+        let pic_c = pic.clone();
+        let shield_c = shield.clone();
+        gesture.connect_pressed(move |_, _, _, _| {
+            if clip_c.spoiler && !revealed.get() {
+                revealed.set(true);
+                shield_c.set_visible(false);
+                pic_c.set_opacity(1.0);
+                return;
+            }
+            this.play_clip(clip_c.clone());
+        });
+        card.add_controller(gesture);
+        card
+    }
+
     fn build_home_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
         scroll.add_css_class("clear-scroll");
@@ -2247,6 +2362,11 @@ impl App {
 
         if let Some(cont) = self.build_continue_section() {
             main_box.append(&cont);
+        }
+
+        let clips = self.clips.borrow().clone();
+        if let Some(rail) = self.build_clips_rail(&clips) {
+            main_box.append(&rail);
         }
 
         // Raflar kuantum boyda: PER = sütun x 2 (her genişlikte 2 satır).
@@ -3740,6 +3860,16 @@ impl App {
                 }
                 Err(e) => self.show_error(&e),
             },
+            Msg::Clips(res) => match res {
+                Ok(clips) => {
+                    *self.clips.borrow_mut() = clips;
+                    if self.page_history.borrow().last() == Some(&Page::Home) {
+                        self.home_dirty.set(true);
+                        self.schedule_layout_rebuild();
+                    }
+                }
+                Err(e) => eprintln!("[CLIPS] akış alınamadı: {e}"),
+            },
             Msg::Search(res) => match res {
                 Ok(results) => self.show_search_results(results),
                 Err(e) => self.show_error(&e),
@@ -4719,6 +4849,7 @@ impl App {
                 title.name.clone(),
                 title.title_type.clone().unwrap_or_default(),
             ),
+            Page::Player { title, .. } if title.id == 0 => RoomContent::browsing("Klipler"),
             Page::Player { title, ep } => RoomContent::watching(
                 title.id,
                 title.name.clone(),
@@ -5605,6 +5736,10 @@ impl App {
         self.spawn(move |c| {
             let res = c.home_lists();
             move || Msg::Cats(res)
+        });
+        self.spawn_quiet(move |c| {
+            let res = c.clips_feed();
+            move || Msg::Clips(res)
         });
     }
 

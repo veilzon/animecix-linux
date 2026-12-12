@@ -592,6 +592,10 @@ pub fn activity_payload(activity: &Activity) -> Value {
     if !joinable {
         obj["status_display_type"] = json!(2);
         obj["instance"] = json!(false);
+    } else {
+        // Discord'un hard-mode SET_ACTIVITY örneğinde join için instance=true
+        // gerekir; alan eksikse bazı istemciler "Ask to Join" göstermiyor.
+        obj["instance"] = json!(true);
     }
     if let (Some(start), Some(end)) = (activity.start_ms, activity.end_ms) {
         obj["timestamps"] = json!({ "start": start, "end": end });
@@ -1305,6 +1309,7 @@ mod tests {
         assert_eq!(payload["party"]["size"][0], 2);
         assert_eq!(payload["party"]["size"][1], 4);
         assert_eq!(payload["secrets"]["join"], "secret-42");
+        assert_eq!(payload["instance"], true);
         // Discord secrets ile buttons'ı aynı anda kabul etmiyor (5005).
         assert!(payload.get("buttons").is_none());
         assert_eq!(payload["details_url"], DOWNLOAD_URL);

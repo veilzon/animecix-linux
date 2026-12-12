@@ -669,6 +669,73 @@ pub struct Episode {
     pub name: String,
 }
 
+/// AnimeciX "Klipler" akışındaki tek bir klip.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Clip {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub clip_key: String,
+    #[serde(default)]
+    pub video_url: String,
+    #[serde(default)]
+    pub still_url: String,
+    #[serde(default)]
+    pub caption: Option<String>,
+    #[serde(default)]
+    pub spoiler: bool,
+    #[serde(default)]
+    pub start: f64,
+    #[serde(default)]
+    pub end: f64,
+    #[serde(default)]
+    pub duration: f64,
+    #[serde(default)]
+    pub season: u64,
+    #[serde(default)]
+    pub episode: u64,
+    #[serde(default)]
+    pub likes: u64,
+    #[serde(default)]
+    pub views: u64,
+    #[serde(default)]
+    pub score: f64,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub title: ClipTitle,
+    #[serde(default)]
+    pub user: ClipUser,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ClipTitle {
+    #[serde(default)]
+    pub id: u64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub poster: Option<String>,
+    #[serde(default)]
+    pub backdrop: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ClipUser {
+    #[serde(default)]
+    pub id: u64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ClipFeed {
+    #[serde(default)]
+    pub items: Vec<Clip>,
+}
+
 /// HTML entity'lerini tek geçişte çözer.
 ///
 /// Sayısal entity'ler önce, isimli entity'ler sonra denenir; `&amp;` da aynı
@@ -1903,6 +1970,27 @@ impl Client {
         mem_cache_insert(&mut self.cache.lock().unwrap(), key, now, v.clone());
         self.disk_api_save(key, now, &v);
         Ok(v)
+    }
+
+    /// Ana sayfa "Klipler" rafı. Ortak akış herkese açık; 5 dk cache.
+    pub fn clips_feed(&self) -> Result<Vec<Clip>, String> {
+        let d = self.cache_get("clips:feed", 300, |http| {
+            http.get(format!("{BASE}/secure/web/shared-clips/feed"))
+                .header("Accept", "application/json")
+                .send()
+                .map_err(|e| e.to_string())?
+                .error_for_status()
+                .map_err(|e| e.to_string())?
+                .json()
+                .map_err(|e| e.to_string())
+        })?;
+        let feed: ClipFeed =
+            serde_json::from_value(d).map_err(|e| format!("klip akışı okunamadı: {e}"))?;
+        Ok(feed
+            .items
+            .into_iter()
+            .filter(|c| !c.video_url.is_empty() && !c.id.is_empty())
+            .collect())
     }
 
     pub fn home_lists(&self) -> Result<Vec<Category>, String> {
@@ -4489,6 +4577,42 @@ mod tests {
     use super::*;
 
     static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn clip_feed_parses_shared_clip_items() {
+        let v = serde_json::json!({
+            "updated_at": "2026-12-11T20:48:04.908Z",
+            "items": [{
+                "id": "G9i277ONCWRt",
+                "clip_key": "key",
+                "video_url": "https://example.test/clip.mp4",
+                "still_url": "https://example.test/clip.webp",
+                "caption": null,
+                "spoiler": true,
+                "start": 1141,
+                "end": 1167,
+                "duration": 26,
+                "season": 1,
+                "episode": 21,
+                "likes": 0,
+                "views": 26,
+                "score": 65.17,
+                "created_at": "2026-12-11T20:23:14.193Z",
+                "title": {"id": 133, "name": "Darling in the FranXX", "poster": "p", "backdrop": "b"},
+                "user": {"id": 885054, "name": "forget me not", "avatar": "a"}
+            }]
+        });
+        let feed: ClipFeed = serde_json::from_value(v).unwrap();
+        assert_eq!(feed.items.len(), 1);
+        let clip = &feed.items[0];
+        assert_eq!(clip.id, "G9i277ONCWRt");
+        assert_eq!(clip.title.name, "Darling in the FranXX");
+        assert_eq!(clip.user.name, "forget me not");
+        assert!(clip.spoiler);
+        assert_eq!(clip.start, 1141.0);
+        assert_eq!(clip.end, 1167.0);
+        assert_eq!(clip.views, 26);
+    }
 
     fn use_isolated_state() {
         use std::sync::Once;

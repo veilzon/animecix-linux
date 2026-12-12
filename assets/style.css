@@ -629,3 +629,33 @@
     color: alpha(currentColor, 0.42);
     font-size: 0.84em;
 }
+
+/* Klipler rafı */
+.clip-card {
+    padding: 4px;
+    border-radius: 14px;
+    transition: background-color 140ms ease, transform 140ms ease;
+}
+.clip-card:hover {
+    background-color: alpha(currentColor, 0.06);
+}
+.clip-thumb {
+    border-radius: 12px;
+    background-color: alpha(currentColor, 0.08);
+    transition: transform 160ms ease;
+}
+.clip-card:hover .clip-thumb {
+    transform: scale(1.02);
+}
+.clip-shield {
+    padding: 12px 8px;
+    border-radius: 12px;
+    background-color: rgba(0, 0, 0, 0.62);
+}
+.clip-spoiler-label {
+    color: #ffffff;
+    font-weight: 700;
+}
+.clip-name {
+    font-weight: 600;
+}

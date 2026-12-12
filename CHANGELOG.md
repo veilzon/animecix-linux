@@ -1,3 +1,13 @@
+# Changelog — v1.5.0
+
+- **Klipler:** Ana sayfaya topluluğun paylaştığı 9:16 klipler için yatay raf
+  eklendi. Spoiler klipler kapalı açılır; karta tıklayınca klip, gömülü
+  oynatıcıda yalnızca kendi süresi kadar oynatılır. Geçmiş/ilerleme kaydı
+  oluşturmaz.
+- **Discord Birlikte İzle:** Oda aktifken gönderilen zengin varlık artık
+  `instance=true` içeriyor; bazı Discord istemcilerinde görünmeyen “Katıl”
+  düğmesi düzeltildi. Join secret üretilemezse nedeni loglanıyor.
+
 # Changelog — v1.4.7 (güncel sürüm notları)
 
 - **Birlikte İzle senkronu:** Misafir oynatıcı artık host oynarken otomatik

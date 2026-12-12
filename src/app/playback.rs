@@ -502,6 +502,71 @@ impl App {
         self.play_local_record(&title, &ep, rec);
     }
 
+    /// Klip MP4'ü zaten kırpılmıştır; oynatma 0'dan `duration` kadar sürer.
+    fn clip_play_len(duration: f64, start: f64, end: f64) -> f64 {
+        if duration > 0.0 {
+            duration
+        } else {
+            (end - start).max(1.0)
+        }
+    }
+
+    /// Klipler rafından gelen doğrudan MP4'ü gömülü oynatıcıda açar.
+    /// Geçmiş/ilerleme/otomatik sonraki bölüm devre dışıdır.
+    pub(crate) fn play_clip(&self, clip: api::Clip) {
+        if clip.video_url.trim().is_empty() {
+            self.ops.error(
+                "Klip açılamadı",
+                "Video adresi boş.",
+                std::time::Duration::from_secs(4),
+            );
+            return;
+        }
+        let title = Title {
+            id: 0,
+            name: clip.title.name.clone(),
+            poster: clip.title.poster.clone(),
+            backdrop: clip.title.backdrop.clone(),
+            title_type: Some("klip".into()),
+            ..Default::default()
+        };
+        let ep = Episode {
+            season: clip.season,
+            episode: clip.episode,
+            name: clip
+                .caption
+                .clone()
+                .filter(|c| !c.trim().is_empty())
+                .unwrap_or_else(|| "Klip".to_string()),
+        };
+        let clip_len = Self::clip_play_len(clip.duration, clip.start, clip.end);
+        let candidates = [clip.video_url.clone()];
+        let ok = self.try_embedded(
+            &title,
+            &ep,
+            &candidates,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            0,
+            None,
+            Some(0.0),
+            Some((0.0, clip_len)),
+        );
+        if !ok {
+            self.ops.error(
+                "Klip açılamadı",
+                "Gömülü oynatıcı başlatılamadı; tarayıcıda açılıyor.",
+                std::time::Duration::from_secs(5),
+            );
+            let _ = std::process::Command::new("xdg-open")
+                .arg(format!("https://animecix.tv/clips/{}", clip.id))
+                .spawn();
+        }
+    }
+
     /// Yerel dosyayı intro/outro planını çözerek oynatır.
     fn play_local_record(
         &self,
@@ -583,6 +648,8 @@ impl App {
         fansubs: &[api::FansubInfo],
         fansub_id: i64,
         plan: Option<crate::skip::SkipPlan>,
+        saved_pos_override: Option<f64>,
+        clip_range: Option<(f64, f64)>,
     ) -> bool {
         let api = match crate::embed_mpv::loader::load()
             .and_then(crate::embed_mpv::player::MpvApi::from_loaded)
@@ -640,7 +707,8 @@ impl App {
             )
         };
         let patience_secs = self.client.load_settings().source_patience_secs.max(10);
-        let saved_pos = self.client.start_pos(title.id, ep.season, ep.episode);
+        let saved_pos =
+            saved_pos_override.or_else(|| self.client.start_pos(title.id, ep.season, ep.episode));
         let episodes = self
             .page_history
             .borrow()
@@ -791,17 +859,18 @@ impl App {
             quality_map: HashMap::new(),
             plan,
             saved_pos,
+            clip_range,
             upscale,
             hwdec,
             auto_fullscreen,
-            show_skip_button: embedded_skip_button,
-            show_song_card: embedded_song_card,
-            show_music_hint: embedded_music_hint,
+            show_skip_button: embedded_skip_button && clip_range.is_none(),
+            show_song_card: embedded_song_card && clip_range.is_none(),
+            show_music_hint: embedded_music_hint && clip_range.is_none(),
             cache_forward_mb,
             cache_back_mb,
             patience_secs,
-            auto_next,
-            auto_skip_outro,
+            auto_next: auto_next && clip_range.is_none(),
+            auto_skip_outro: auto_skip_outro && clip_range.is_none(),
             episodes,
         };
 
@@ -928,6 +997,8 @@ impl App {
                 fansubs,
                 fansub_id,
                 plan.clone(),
+                None,
+                None,
             )
         {
             return;
@@ -1764,6 +1835,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::local_playback_title;
+    use crate::app::App;
     use crate::download::{DownloadRecord, DownloadStatus};
     use std::path::PathBuf;
 
@@ -1785,6 +1857,14 @@ mod tests {
             have: 0,
             status: DownloadStatus::Done,
         }
+    }
+
+    #[test]
+    fn clip_play_len_uses_trimmed_clip_duration() {
+        // Klip dosyası 26 sn; start/end orijinal bölümdeki 1141/1167.
+        assert_eq!(App::clip_play_len(26.0, 1141.0, 1167.0), 26.0);
+        assert_eq!(App::clip_play_len(0.0, 1141.0, 1167.0), 26.0);
+        assert_eq!(App::clip_play_len(0.0, 0.0, 0.0), 1.0);
     }
 
     #[test]

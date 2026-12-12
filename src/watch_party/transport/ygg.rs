@@ -24,6 +24,11 @@ impl YggHelper {
     /// Dinlenecek yerel TCP portuyla yardımcıyı başlatır. `0` ise
     /// yalnızca dışa bağlantı (SOCKS5) kurulur.
     pub fn start(local_port: u16) -> Result<Self, String> {
+        // Birim/entegrasyon testleri public Yggdrasil ağına çıkmasın: aynı
+        // makinede doğrudan TCP kullanmak deterministik ve hızlıdır.
+        if cfg!(test) || std::env::var_os("ANIMECIX_YGG_DISABLE").is_some() {
+            return Err("Yggdrasil test/QA modunda devre dışı".to_string());
+        }
         Self::start_inner(local_port)
     }
 

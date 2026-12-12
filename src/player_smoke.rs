@@ -112,6 +112,7 @@ pub fn run(path: &str) {
             quality_map: HashMap::new(),
             plan: None,
             saved_pos: None,
+            clip_range: None,
             upscale: "off".into(),
             hwdec: std::env::var("ANIMECIX_SMOKE_HWDEC").unwrap_or_else(|_| "off".into()),
             auto_fullscreen: false,

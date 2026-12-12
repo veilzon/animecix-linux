@@ -121,7 +121,13 @@ impl RoomService {
             return None;
         }
         let invite = self.invite.as_ref()?;
-        invite.encode_discord().ok()
+        match invite.encode_discord() {
+            Ok(secret) => Some(secret),
+            Err(e) => {
+                eprintln!("[WATCHPARTY] Discord join secret üretilemedi: {e}");
+                None
+            }
+        }
     }
 
     pub fn mic_ok(&self) -> bool {

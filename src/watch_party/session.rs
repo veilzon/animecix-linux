@@ -199,6 +199,13 @@ impl Mesh {
         }
     }
 
+    /// Bye sonrası tüm yazma uçlarını kapatır; EOF karşı tarafa hemen gider.
+    fn shutdown_all(&self) {
+        for p in &self.links {
+            p.link.shutdown_write();
+        }
+    }
+
     fn has(&self, id: PeerId) -> bool {
         self.links.iter().any(|p| p.info.id == id)
     }
@@ -465,8 +472,14 @@ impl Session {
 
             if leave {
                 match &mut state {
-                    State::Host(host) => host.mesh.send_all(&Frame::Json(WireMsg::Bye)),
-                    State::Guest(guest) => guest.mesh.send_all(&Frame::Json(WireMsg::Bye)),
+                    State::Host(host) => {
+                        host.mesh.send_all(&Frame::Json(WireMsg::Bye));
+                        host.mesh.shutdown_all();
+                    }
+                    State::Guest(guest) => {
+                        guest.mesh.send_all(&Frame::Json(WireMsg::Bye));
+                        guest.mesh.shutdown_all();
+                    }
                     State::Idle => {}
                 }
                 // TCP/Yggdrasil tamponunun Bye'yi taşımasına izin ver; ardından
