@@ -512,6 +512,15 @@ pub fn build(
     }));
 
     // ---- GLArea render döngüsü ----
+    if req.fansub_id == crate::veilzonsubs::TEMPLATE_ID {
+        controls
+            .source_badge
+            .set_text("VeilzonSubs · Türkçe softsub");
+        controls
+            .source_badge
+            .set_tooltip_text(Some("Gömülü Türkçe ASS altyazı (softsub)"));
+        controls.source_badge.set_visible(true);
+    }
     let needs_render = Arc::new(AtomicBool::new(false));
     let render_count = Arc::new(AtomicU32::new(0));
     {
