@@ -16,11 +16,6 @@ pub fn player_css() -> String {
     }
     .player-text { color: #FFFFFF; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
     .player-controls { background: rgba(10,10,14,0.48); border-radius: 14px; padding: 9px 12px; }
-    .source-badge {
-        color: #FFFFFF; background: rgba(0,0,0,0.58);
-        border: 1px solid rgba(255,255,255,0.16);
-        border-radius: 999px; padding: 4px 10px; font-size: 0.82em;
-    }
     .player-play-btn {
         -gtk-icon-size: 32px; color: #FFFFFF; min-width: 56px; min-height: 56px;
         padding: 0; border: 1px solid rgba(255,255,255,0.14);
@@ -383,8 +378,6 @@ pub struct ControlBar {
     pub quality_btn: gtk::MenuButton,
     pub quality_pop: gtk::Popover,
     pub quality_box: gtk::Box,
-    /// Softsub kaynağı göstergesi (kontrol çubuğunun üstünde).
-    pub source_badge: gtk::Label,
     pub status: gtk::Label,
 }
 
@@ -585,12 +578,6 @@ pub fn build_control_bar(
     status.set_valign(gtk::Align::Center);
     status.set_visible(false);
 
-    let source_badge = gtk::Label::new(None);
-    source_badge.add_css_class("source-badge");
-    source_badge.set_halign(gtk::Align::Start);
-    source_badge.set_xalign(0.0);
-    source_badge.set_visible(false);
-
     let top_part = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     top_part.append(&bot_title);
     top_part.append(&speed_btn);
@@ -609,7 +596,6 @@ pub fn build_control_bar(
     bottom_part.append(&vol_scale);
     bottom_part.append(&dur_lbl);
 
-    controls.append(&source_badge);
     controls.append(&top_part);
     controls.append(&seek_row);
     controls.append(&bottom_part);
@@ -659,7 +645,6 @@ pub fn build_control_bar(
         quality_btn,
         quality_pop,
         quality_box,
-        source_badge,
         status,
     }
 }
