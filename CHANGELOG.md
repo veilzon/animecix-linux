@@ -1,3 +1,13 @@
+# Changelog — v1.5.0.0009 (güncel sürüm notları)
+
+- **Modern arayüz:** Yüzen yan menü rayı, sinematik hero (meta çipleri +
+  büyük başlık), poster çerçeveleri ve gölgeler, devam kartlarında hap
+  ilerleme çubuğu. Headerbar zeminle birleşti; pencere butonları yüzer hap.
+- **Oynatıcı:** Cam alt kontrol çubuğu; seekbar üzerinde OP/ED chapter
+  çentikleri.
+- **Erişilebilirlik:** Azaltılmış harekete saygı, görünür odak halkaları,
+  tema kontrast koruması.
+
 # Changelog — v1.5.0.0008 (güncel sürüm notları)
 
 - **VeilzonSubs VVC oynatma ayarı:** Ayarlar'a "VeilzonSubs bölümlerini VVC

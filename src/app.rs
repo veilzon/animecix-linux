@@ -6043,6 +6043,16 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0009" {
+        return Some((
+            "Yenilikler (v1.5.0.0009)",
+            vec![
+                "Modern arayüz: yüzen yan menü rayı, sinematik hero, poster çerçeveleri ve devam kartlarında hap ilerleme çubuğu.",
+                "Oynatıcı: cam alt kontrol çubuğu ve seekbar üzerinde OP/ED chapter çentikleri.",
+                "Erişilebilirlik: azaltılmış harekete saygı ve görünür odak halkaları.",
+            ],
+        ));
+    }
     if v == "1.5.0.0008" {
         return Some((
             "Yenilikler (v1.5.0.0008)",

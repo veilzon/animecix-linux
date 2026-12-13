@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0009" date="2026-12-13">
+      <description>
+        <p>Modern arayüz: Yüzen yan menü rayı, sinematik hero (meta çipleri + büyük başlık), poster çerçeveleri ve gölgeler, devam kartlarında hap ilerleme çubuğu. Headerbar zeminle birleşti; pencere butonları yüzer hap.</p>
+      </description>
+    </release>
     <release version="1.5.0.0008" date="2026-12-13">
       <description>
         <p>VeilzonSubs VVC oynatma ayarı: Ayarlar'a "VeilzonSubs bölümlerini VVC desteğiyle oynat" eklendi (varsayılan kapalı). Açıkken ve gömülü oynatıcı kullanılırken bölümler `K-On-VVC/` yolundan açılır; dosya henüz yoksa sessizce HEVC yoluna düşülür. Harici oynatıcıda HEVC kullanılır.</p>
