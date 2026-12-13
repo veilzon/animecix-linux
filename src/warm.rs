@@ -8,7 +8,14 @@ use serde::Deserialize;
 
 use crate::veilzonsubs::BASE_URL;
 
+include!(concat!(env!("OUT_DIR"), "/warm_token.rs"));
+
 pub const WARM_RETRY: Duration = Duration::from_secs(10 * 60);
+
+pub fn embedded_token() -> Option<&'static str> {
+    let token = EMBEDDED_CLIENT_WARM_TOKEN.trim();
+    (!token.is_empty()).then_some(token)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WarmResult {
@@ -130,6 +137,12 @@ fn should_attempt(last: Option<Instant>, now: Instant) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "build-time token check; run with VEILZON_CLIENT_WARM_TOKEN=test-client-token"]
+    fn embedded_token_comes_from_build_env() {
+        assert_eq!(embedded_token(), Some("test-client-token"));
+    }
 
     #[test]
     fn token_precedence_is_env_then_file_then_embedded() {

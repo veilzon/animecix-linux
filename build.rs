@@ -25,6 +25,24 @@ fn main() {
 
     validate(&version);
     println!("cargo:rustc-env=ANIMECIX_VERSION={version}");
+
+    write_warm_token();
+}
+
+/// Client warm token'ını derleme zamanında `OUT_DIR`'e gömer. Token yoksa
+/// boş bırakır; çalışma zamanı env/config ile devam eder.
+fn write_warm_token() {
+    println!("cargo:rerun-if-env-changed=VEILZON_CLIENT_WARM_TOKEN");
+    let token = std::env::var("VEILZON_CLIENT_WARM_TOKEN").unwrap_or_default();
+    let token = token.trim();
+    let escaped = token.replace('\\', "\\\\").replace('"', "\\\"");
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
+    let path = Path::new(&out_dir).join("warm_token.rs");
+    std::fs::write(
+        path,
+        format!("pub const EMBEDDED_CLIENT_WARM_TOKEN: &str = \"{escaped}\";\n"),
+    )
+    .expect("warm_token.rs yazılamadı");
 }
 
 fn validate(version: &str) {
