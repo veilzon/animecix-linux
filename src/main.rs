@@ -34,6 +34,7 @@ mod ui;
 mod update;
 mod veilzonsubs;
 mod version;
+mod warm;
 mod watch_party;
 
 use adw::prelude::*;
