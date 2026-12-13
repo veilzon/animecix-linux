@@ -26,8 +26,6 @@ struct Palette {
     on_accent: &'static str,
     /// Geniş yüzey boyası (bölüm satırları): koyu temada nötr, renklilerde accent.
     row_tint: &'static str,
-    /// Üst çubuk (headerbar) zemini: her temanın kendi koyu tonu.
-    header_bg: &'static str,
 }
 
 fn palette(id: &str) -> Palette {
@@ -39,7 +37,6 @@ fn palette(id: &str) -> Palette {
             accent: "#E5484D",
             on_accent: "#FFFFFF",
             row_tint: "#E5484D",
-            header_bg: "#261016",
         },
         "orman" => Palette {
             base: "#0D1A13",
@@ -48,7 +45,6 @@ fn palette(id: &str) -> Palette {
             accent: "#2EC27E",
             on_accent: "#FFFFFF",
             row_tint: "#2EC27E",
-            header_bg: "#10241B",
         },
         "lacivert" => Palette {
             base: "#0E1626",
@@ -57,7 +53,6 @@ fn palette(id: &str) -> Palette {
             accent: "#62A0EA",
             on_accent: "#10131A",
             row_tint: "#62A0EA",
-            header_bg: "#152238",
         },
         "mor" => Palette {
             base: "#170F2B",
@@ -66,7 +61,6 @@ fn palette(id: &str) -> Palette {
             accent: "#7C3AED",
             on_accent: "#FFFFFF",
             row_tint: "#7C3AED",
-            header_bg: "#211640",
         },
         "aurora" => Palette {
             base: "#08111F",
@@ -75,7 +69,6 @@ fn palette(id: &str) -> Palette {
             accent: "#38BDF8",
             on_accent: "#07131F",
             row_tint: "#38BDF8",
-            header_bg: "#0D1B30",
         },
         "gunbatimi" => Palette {
             base: "#1A0D0A",
@@ -84,7 +77,6 @@ fn palette(id: &str) -> Palette {
             accent: "#FB923C",
             on_accent: "#231007",
             row_tint: "#FB923C",
-            header_bg: "#2B1410",
         },
         "neon" => Palette {
             base: "#070A12",
@@ -93,7 +85,6 @@ fn palette(id: &str) -> Palette {
             accent: "#22D3EE",
             on_accent: "#061018",
             row_tint: "#22D3EE",
-            header_bg: "#0D1422",
         },
         "koyu" => Palette {
             base: "#1E1E1E",
@@ -102,7 +93,6 @@ fn palette(id: &str) -> Palette {
             accent: "#3584E4",
             on_accent: "#FFFFFF",
             row_tint: "#FFFFFF",
-            header_bg: "#2A2A2A",
         },
         _ => Palette {
             // Bilinmeyen: güvenli varsayılan = koyu.
@@ -112,7 +102,6 @@ fn palette(id: &str) -> Palette {
             accent: "#3584E4",
             on_accent: "#FFFFFF",
             row_tint: "#FFFFFF",
-            header_bg: "#2A2A2A",
         },
     }
 }
@@ -153,10 +142,14 @@ pub fn theme_css(theme_id: &str) -> String {
          @define-color surface_bg_color alpha({a}, 0.08);\n\
          @define-color raised_bg_color alpha(#FFFFFF, 0.055);\n\
          @define-color card_border_color alpha(#FFFFFF, 0.14);\n\
-         headerbar {{ background-color: {hb}; \
+         headerbar {{ background-color: {base}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); \
-         border-bottom: 1px solid alpha({a}, 0.35); }}\n\
+         border-bottom: 1px solid alpha(#FFFFFF, 0.07); }}\n\
          headerbar button.flat {{ color: #FFFFFF; }}\n\
+         headerbar button.titlebutton {{ background-color: alpha(#FFFFFF, 0.07); \
+         border: 1px solid alpha(#FFFFFF, 0.10); border-radius: 999px; \
+         box-shadow: 0 2px 8px alpha(black, 0.25); }}\n\
+         headerbar button.titlebutton:hover {{ background-color: alpha({a}, 0.35); }}\n\
          .poster-lift {{ border-radius: 12px; \
          border: 1px solid @card_border_color; \
          box-shadow: 0 4px 14px alpha(black, 0.25); }}\n\
@@ -173,7 +166,7 @@ pub fn theme_css(theme_id: &str) -> String {
         a = p.accent,
         fg = p.on_accent,
         r = p.row_tint,
-        hb = p.header_bg,
+        hb = p.base,
     )
 }
 

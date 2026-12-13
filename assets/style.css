@@ -64,8 +64,7 @@
                 .side-rail {
                     background-color: alpha(currentColor, 0.045);
                     border: 1px solid alpha(currentColor, 0.09);
-                    border-top: none;
-                    border-radius: 0 0 18px 18px;
+                    border-radius: 18px;
                     box-shadow: 0 8px 28px alpha(black, 0.22);
                 }
                 .side-row {

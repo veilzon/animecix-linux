@@ -615,7 +615,7 @@ impl App {
         // Yan ray kabuğu (satırlar App::new sonunda dolar; Lowell uyarlaması).
         let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
         sidebar_box.add_css_class("side-rail");
-        sidebar_box.set_margin_top(0);
+        sidebar_box.set_margin_top(8);
         sidebar_box.set_margin_bottom(8);
         sidebar_box.set_margin_start(8);
         sidebar_box.set_margin_end(10);
