@@ -161,6 +161,8 @@ jobs:
           cp -r girdi/usr "$P/"
           # upload-artifact çalıştırma iznini düşürür; pakette +x şart.
           chmod +x "$P/usr/bin/animecix" "$P/usr/bin/animecix-calendar" "$P/usr/bin/yggstack"
+          mkdir -p "$P/usr/share/doc/animecix"
+          cp LICENSE "$P/usr/share/doc/animecix/" 2>/dev/null || true
           cat > "$P/DEBIAN/control" <<EOF
           Package: animecix
           Version: $VER
@@ -254,6 +256,7 @@ jobs:
           %description
           Uygulama içi libmpv oynatıcı ve sistem GTK ile çalışan ince paket.
           %files
+          /usr/share/licenses/animecix/LICENSE
           /usr/bin/animecix
           /usr/bin/animecix-calendar
           /usr/bin/yggstack
@@ -267,6 +270,8 @@ jobs:
           # %postun: kaldırmada yönetilen autostart girdisini temizle (yükseltmede koru).
           printf '%%postun\n' >> "$PWD/rpmbuild/SPECS/animecix.spec"
           cat girdi/kaldir-temizlik.sh >> "$PWD/rpmbuild/SPECS/animecix.spec"
+          mkdir -p iskele/usr/share/licenses/animecix
+          cp LICENSE iskele/usr/share/licenses/animecix/
           rpmbuild -bb --define "_topdir $PWD/rpmbuild" --buildroot "$PWD/iskele" "$PWD/rpmbuild/SPECS/animecix.spec"
           find "$PWD/rpmbuild/RPMS" -name '*.rpm' -exec cp {} ./ \;
           ls -la ./animecix-*.x86_64.rpm

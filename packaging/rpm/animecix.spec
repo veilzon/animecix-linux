@@ -51,6 +51,7 @@ curl -fsSL --retry 3 -o yggstack-linux-amd64 \
 cargo build --release --locked
 
 %install
+install -Dm644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 install -Dm755 target/release/animecix %{buildroot}%{_bindir}/animecix
 install -Dm755 target/release/animecix-calendar %{buildroot}%{_bindir}/animecix-calendar
 %ifarch aarch64
@@ -111,6 +112,7 @@ if [ "$1" = "0" ]; then
 fi
 
 %files
+%{_datadir}/licenses/%{name}/LICENSE
 %{_bindir}/animecix
 %{_bindir}/animecix-calendar
 %{_bindir}/yggstack
