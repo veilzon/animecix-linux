@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0007" date="2026-12-13">
+      <description>
+        <p>VeilzonSubs otomatik warm: K-On! bölümü oynatılırken istemci worker'a fire-and-forget `/warm` isteği gönderir; worker dosyayı 16 MB'lık parçalar halinde R2 hot cache'e alır. Sonraki oynatma/seek R2 üzerinden hızlanır; warm oynatmayı bloklamaz.</p>
+      </description>
+    </release>
     <release version="1.5.0.0006" date="2026-12-13">
       <description>
         <p>Klasörlü bucket yolu: VeilzonSubs dosyaları artık `K-On!/S2-xx.mkv` klasör yoluyla isteniyor; worker 404’ü düzeltildi.</p>

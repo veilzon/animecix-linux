@@ -5995,6 +5995,16 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0007" {
+        return Some((
+            "Yenilikler (v1.5.0.0007)",
+            vec![
+                "VeilzonSubs otomatik warm: oynatma isteğinde worker'a `/warm` gönderilir; dosya R2 hot cache'e alınır, sonraki oynatma/seek R2 üzerinden hızlanır.",
+                "Client warm token'ı AppImage/deb/rpm/Arch paketlerine gömülü; son kullanıcı ayar yapmaz. Admin token istemciye gömülmez.",
+                "Erken EOF artık normal bitiş sayılmıyor; aynı kaynak kaldığı konumdan bir kez yeniden denenir, olmazsa yedek kaynağa geçilir.",
+            ],
+        ));
+    }
     if v == "1.5.0.0006" {
         return Some((
             "Yenilikler (v1.5.0.0006)",
@@ -6401,6 +6411,9 @@ mod decide_retry_tests {
         let (title, items) = super::changelog_items("1.5.0.0006").expect("1.5.0.0006 notları");
         assert!(title.contains("1.5.0.0006"));
         assert!(items.iter().any(|i| i.contains("chapter")));
+        let (title, items) = super::changelog_items("1.5.0.0007").expect("1.5.0.0007 notları");
+        assert!(title.contains("1.5.0.0007"));
+        assert!(items.iter().any(|i| i.contains("warm")));
     }
 
     #[test]

@@ -1,4 +1,18 @@
-# Changelog — v1.5.0.0006 (güncel sürüm notları)
+# Changelog — v1.5.0.0007 (güncel sürüm notları)
+
+- **VeilzonSubs otomatik warm:** K-On! bölümü oynatılırken istemci worker'a
+  fire-and-forget `/warm` isteği gönderir; worker dosyayı 16 MB'lık parçalar
+  halinde R2 hot cache'e alır. Sonraki oynatma/seek R2 üzerinden hızlanır;
+  warm oynatmayı bloklamaz.
+- **Sıfır ayar:** Client warm token'ı AppImage, deb, rpm ve Arch paketlerine
+  derleme sırasında gömülür. Admin token istemciye gömülmez; `/admin/power`
+  yalnızca admin tokenı ile çalışır. Token `VEILZON_CLIENT_WARM_TOKEN` veya
+  `~/.config/kon/client_warm.env` ile override edilebilir.
+- **Erken EOF dayanıklılığı:** Yayın erken biterse oynatıcı bunu normal bitiş
+  saymaz; aynı kaynağı kaldığı konumdan bir kez yeniden dener, olmazsa yedek
+  kaynağa geçer. EOF anında konum/süre/önbellek tanılama logu yazılır.
+
+# Changelog — v1.5.0.0006
 
 - **Klasörlü bucket yolu:** VeilzonSubs dosyaları artık `K-On!/S2-xx.mkv` klasör yoluyla isteniyor; worker 404’ü düzeltildi.
 - **Yeni kaynak adresi:** VeilzonSubs artık `https://veilzonsubs.yasar-123-sevda.workers.dev/` üzerinden çalışıyor; eski `serveousercontent.com` adresi geriye dönük tanınmaya devam ediyor.

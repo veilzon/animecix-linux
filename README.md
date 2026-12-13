@@ -35,7 +35,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **İstatistikler**: anime/bölüm/süre özeti, en çok izlenenler, sezon dağılımı ve son 8 haftanın izleme ritmi; filmler bölüm sayılmaz, ayrı film sayısı gösterilir
 - **Discord Rich Presence**: Discord'da “Watching” olarak görünür; anime kapağı, bölüm bilgisi, AnimeciX indirme bağlantısı ve Discord üzerinden Birlikte İzle'ye katılma desteklenir. Oda aktifken profil kartında **Katıl** düğmesi görünür; misafir uygulaması kapalıysa bile join bağlantısı uygulamayı açar. RPC soketleri (`discord-ipc-*`) istemciden bağımsız otomatik bulunur; listeden seçilebilir veya elle yol girilebilir. Varsayılan açık, Ayarlar → Discord'dan kapatılabilir. Discord, özel butonlarla join secret'ı aynı anda kabul etmediği için oda aktifken indirme bağlantısı RPC kartındaki büyük görsel/metin üzerinden açılır
 - **Klipler**: Ana sayfada topluluğun paylaştığı 9:16 klipler için yatay raf; spoiler klipler bulanık/kapalı açılır, karta tıklayınca uygulama içi oynatıcıda klip aralığı oynatılır (geçmiş/ilerleme kaydı oluşturmaz)
-- **VeilzonSubs kaynağı**: K-On! OVA ve K-On!! bölümleri oynatılırken kaynak/fansub seçicide **VeilzonSubs** görünür; sabit HTTP yönlendiricisi üzerinden 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı açılır
+- **VeilzonSubs kaynağı**: K-On! OVA ve K-On!! bölümleri oynatılırken kaynak/fansub seçicide **VeilzonSubs** görünür; sabit HTTP yönlendiricisi üzerinden 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı açılır. Oynatma isteğinde worker'a fire-and-forget `/warm` gönderilir; client token paketlere derleme sırasında gömülüdür, son kullanıcı ayar yapmaz.
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme; indirilen bölümler listede işaretlenir, sağ tıkla indirilebilir ve normal oynatmada yerel dosyadan öncelikli açılır
 - **Bellek toparlama**: Harici mpv oturumu kapandıktan sonra kapak ve geçici önbellek belleği toparlanır
 - **Yerel mod**: Hesap/giriş özellikleri bu derlemede kapalı; favoriler, geçmiş ve izleme ilerlemesi cihazda saklanır
@@ -170,12 +170,12 @@ libmpv ve bağımlılıkları paketin içinde gelir. Minimal aria2 de paket içi
 ### Debian / Ubuntu (.deb)
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix_1.5.0.0006_amd64.deb` dosyasını indir veya doğrudan:
+`animecix_1.5.0.0007_amd64.deb` dosyasını indir veya doğrudan:
 
-[**animecix_1.5.0.0006_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0006/animecix_1.5.0.0006_amd64.deb)
+[**animecix_1.5.0.0007_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0007/animecix_1.5.0.0007_amd64.deb)
 
 ```bash
-sudo apt install ./animecix_1.5.0.0006_amd64.deb
+sudo apt install ./animecix_1.5.0.0007_amd64.deb
 ```
 
 Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0` ve `aria2`
@@ -205,12 +205,12 @@ sudo dnf upgrade animecix
 #### Doğrudan RPM
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix-1.5.0.0006-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
+`animecix-1.5.0.0007-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
 
-[**animecix-1.5.0.0006-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0006/animecix-1.5.0.0006-1.fc40.x86_64.rpm)
+[**animecix-1.5.0.0007-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0007/animecix-1.5.0.0007-1.fc40.x86_64.rpm)
 
 ```bash
-sudo dnf install ./animecix-1.5.0.0006-1.fc40.x86_64.rpm
+sudo dnf install ./animecix-1.5.0.0007-1.fc40.x86_64.rpm
 ```
 
 Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita` ve `aria2`
@@ -347,7 +347,7 @@ Sürüm hazırlığı:
    `changelog_items` metnini güncelle; ardından
    `python3 packaging/update-metainfo.py --write` ile Flatpak/AppStream
    metainfo sürümünü eşitle. 1.5.0'dan sonraki sürümler dört parçalıdır
-   (ör. `1.5.0.0006`); dördüncü parça 1–4 haneli sayısal bir değerdir (`0001`–`9999`).
+   (ör. `1.5.0.0007`); dördüncü parça 1–4 haneli sayısal bir değerdir (`0001`–`9999`).
 2. Testleri çalıştır:
 
    ```bash
