@@ -614,10 +614,11 @@ impl App {
 
         // Yan ray kabuğu (satırlar App::new sonunda dolar; Lowell uyarlaması).
         let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        sidebar_box.add_css_class("side-rail");
         sidebar_box.set_margin_top(8);
         sidebar_box.set_margin_bottom(8);
         sidebar_box.set_margin_start(8);
-        sidebar_box.set_margin_end(4);
+        sidebar_box.set_margin_end(10);
         sidebar_box.set_valign(gtk::Align::Fill);
         sidebar_box.set_vexpand(true);
         sidebar_box.set_halign(gtk::Align::Start);
@@ -1507,7 +1508,8 @@ impl App {
         }
         self.header_bar.set_visible(!is_player && !is_welcome);
         self.sidebar_box.set_visible(!is_player && !is_welcome);
-        self.sidebar_sep.set_visible(!is_player && !is_welcome);
+        // Ray yüzer; ayraç çizgisi kullanılmaz.
+        self.sidebar_sep.set_visible(false);
         self.progress_bars.borrow_mut().clear();
         self.back_btn
             .set_visible(self.page_history.borrow().len() > 1);
@@ -2045,34 +2047,39 @@ impl App {
             content.set_margin_start(20);
             content.set_margin_end(20);
             content.set_margin_bottom(18);
+            // Meta çipleri: tür / yıl / puan / sezon (cam haplar).
+            let chips = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let chip = |text: String| {
+                let l = gtk::Label::new(Some(&text));
+                l.add_css_class("detail-badge");
+                chips.append(&l);
+            };
             if let Some(g0) = t.display_genre() {
-                let badge = gtk::Label::new(Some(&g0));
-                badge.add_css_class("detail-badge");
-                badge.set_xalign(0.0);
-                content.append(&badge);
+                let g0 = g0.to_string();
+                chip(g0);
+            }
+            if let Some(y) = t.year {
+                chip(y.to_string());
+            }
+            if let Some(r) = t.rating {
+                if r > 0.0 {
+                    chip(format!("★ {r:.1}"));
+                }
+            }
+            if let Some(n) = t.season_count {
+                if n > 1 {
+                    chip(format!("{n} Sezon"));
+                }
+            }
+            if chips.first_child().is_some() {
+                content.append(&chips);
             }
             let title = gtk::Label::new(Some(&t.display_name()));
-            title.add_css_class("title-1");
+            title.add_css_class("hero-title");
             title.add_css_class("hero-text");
             title.set_xalign(0.0);
             title.set_ellipsize(gtk::pango::EllipsizeMode::End);
             content.append(&title);
-            let genre_year = match (t.display_genre(), t.year) {
-                (Some(g), Some(y)) => {
-                    format!("{g} · {y}")
-                }
-                (Some(g), None) => g,
-                (None, Some(y)) => y.to_string(),
-                (None, None) => String::new(),
-            };
-            if !genre_year.is_empty() {
-                let gl = gtk::Label::new(Some(&genre_year));
-                gl.add_css_class("hero-genre");
-                gl.set_xalign(0.0);
-                gl.set_single_line_mode(true);
-                gl.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                content.append(&gl);
-            }
             if let Some(d) = t
                 .description
                 .as_ref()
@@ -2092,6 +2099,7 @@ impl App {
             let watch = gtk::Button::with_label("▶ İzle");
             watch.add_css_class("pill");
             watch.add_css_class("suggested-action");
+            watch.add_css_class("hero-watch");
             watch.set_halign(gtk::Align::Start);
             let this = self.clone_ref();
             let tt = t.clone();

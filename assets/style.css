@@ -61,15 +61,21 @@
                 }
 
                 /* === Yan menü satırları (Lowell137/animecix-linux, MIT birebir) === */
+                .side-rail {
+                    background-color: alpha(currentColor, 0.045);
+                    border: 1px solid alpha(currentColor, 0.09);
+                    border-radius: 18px;
+                    box-shadow: 0 8px 28px alpha(black, 0.22);
+                }
                 .side-row {
-                    border-radius: 10px;
+                    border-radius: 12px;
                     font-weight: 450;
                 }
                 .side-row label {
                     font-weight: 450;
                 }
                 .side-selected {
-                    background-color: alpha(currentColor, 0.13);
+                    background-color: alpha(@accent_color, 0.18);
                 }
                 /* === Daraltılmış sidebar satırları: dolguyu sıfırla === */
                 .side-dock {
@@ -97,9 +103,19 @@
                     border-radius: 18px;
                 }
                 .hero-shade {
-                    background: linear-gradient(to top, rgba(0,0,0,0.92), rgba(0,0,0,0.55) 55%, rgba(0,0,0,0.15) 80%, rgba(0,0,0,0.0));
+                    background: linear-gradient(to right, rgba(0,0,0,0.55), rgba(0,0,0,0.0) 55%), linear-gradient(to top, rgba(0,0,0,0.92), rgba(0,0,0,0.55) 55%, rgba(0,0,0,0.15) 80%, rgba(0,0,0,0.0));
                     border-radius: 0 0 18px 18px;
                     padding: 14px 20px 16px 20px;
+                }
+                .hero-title {
+                    font-size: 34px;
+                    font-weight: 800;
+                }
+                .hero-watch {
+                    padding: 9px 26px;
+                    font-weight: 700;
+                    border-radius: 999px;
+                    box-shadow: 0 6px 18px alpha(black, 0.35);
                 }
                 .hero-text {
                     color: white;
