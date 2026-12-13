@@ -1883,7 +1883,7 @@ impl App {
     /// Kart disiplini (Lowell poster_card birebir): sabit boy, başlık tek
     /// satır, alt yazı boşsa hayalet " ".
     fn create_title_card_sized(&self, t: &Title, w: i32) -> gtk::Box {
-        self.create_title_card_sub(t, w, None)
+        self.create_title_card_sub(t, w, None, None)
     }
 
     /// Kapak yalnızca kart görünür olduğunda istenir; sayfa gizlenince
@@ -1922,7 +1922,13 @@ impl App {
 
     /// Alt yazısı ezilebilir kart: devam rafı SxxExx rozetini buradan verir,
     /// geometri normal kartla birebir aynı kalır (hiza kayması olmaz).
-    fn create_title_card_sub(&self, t: &Title, w: i32, sub_override: Option<String>) -> gtk::Box {
+    fn create_title_card_sub(
+        &self,
+        t: &Title,
+        w: i32,
+        sub_override: Option<String>,
+        progress: Option<f64>,
+    ) -> gtk::Box {
         let h = w * 3 / 2;
         let mwc = (w * 16 / 140).max(16);
         let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -1953,6 +1959,28 @@ impl App {
         });
         pic.add_controller(motion);
 
+        // Devam kartında posterin altında ince ilerleme çubuğu (overlay;
+        // kart yüksekliği değişmez).
+        let pic_or_overlay: gtk::Widget = match progress {
+            Some(frac) if frac > 0.01 && frac < 0.995 => {
+                let overlay = gtk::Overlay::new();
+                overlay.set_child(Some(&pic));
+                let bar = gtk::ProgressBar::new();
+                bar.add_css_class("card-progress");
+                bar.set_fraction(frac);
+                bar.set_show_text(false);
+                bar.set_halign(gtk::Align::Fill);
+                bar.set_valign(gtk::Align::End);
+                bar.set_margin_start(8);
+                bar.set_margin_end(8);
+                bar.set_margin_bottom(8);
+                bar.set_can_target(false);
+                overlay.add_overlay(&bar);
+                overlay.upcast()
+            }
+            _ => pic.clone().upcast(),
+        };
+
         let lbl = gtk::Label::new(Some(&t.name));
         lbl.add_css_class("card-title");
         lbl.set_wrap(false);
@@ -1962,7 +1990,7 @@ impl App {
         lbl.set_xalign(0.5);
         lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
 
-        box_.append(&pic);
+        box_.append(&pic_or_overlay);
         box_.append(&lbl);
         // Alt yazı: ezme varsa o (devam rafı SxxExx), yoksa anlamlı
         // tür/yıl/tip (yükseklik sabit kalır).
@@ -2159,7 +2187,11 @@ impl App {
                 ep.episode,
                 &ep.name,
             );
-            flow.append(&self.create_title_card_sub(&t, cw, Some(sub)));
+            let progress = self
+                .client
+                .get_progress(t.id, ep.season, ep.episode)
+                .and_then(|(pos, dur)| (dur > 0.0).then_some((pos / dur).clamp(0.0, 1.0)));
+            flow.append(&self.create_title_card_sub(&t, cw, Some(sub), progress));
         }
         root.append(&flow);
         Some(root)

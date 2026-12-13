@@ -150,10 +150,23 @@ pub fn theme_css(theme_id: &str) -> String {
          @define-color row_tint {r};\n\
          @define-color headerbar_bg_color {hb};\n\
          @define-color headerbar_fg_color #FFFFFF;\n\
+         @define-color surface_bg_color alpha({a}, 0.08);\n\
+         @define-color raised_bg_color alpha(#FFFFFF, 0.055);\n\
+         @define-color card_border_color alpha(#FFFFFF, 0.14);\n\
          headerbar {{ background-color: {hb}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); \
          border-bottom: 1px solid alpha({a}, 0.35); }}\n\
-         headerbar button.flat {{ color: #FFFFFF; }}\n",
+         headerbar button.flat {{ color: #FFFFFF; }}\n\
+         .poster-lift {{ border-radius: 12px; \
+         border: 1px solid @card_border_color; \
+         box-shadow: 0 4px 14px alpha(black, 0.25); }}\n\
+         .poster-lift.lifted {{ border-color: alpha({a}, 0.65); \
+         box-shadow: 0 10px 26px alpha(black, 0.40); }}\n\
+         .card-progress {{ background-color: transparent; }}\n\
+         .card-progress trough {{ min-height: 4px; border: none; \
+         border-radius: 999px; background-color: alpha(black, 0.45); }}\n\
+         .card-progress progress {{ min-height: 4px; border: none; \
+         border-radius: 999px; background-color: @accent_bg_color; }}\n",
         base = p.base,
         o1 = p.over1,
         o2 = p.over2,
@@ -216,6 +229,15 @@ mod tests {
             assert!(
                 css.contains("@define-color row_tint"),
                 "{id}: satır boyası yok"
+            );
+            assert!(
+                css.contains("@define-color card_border_color"),
+                "{id}: kart kenarlığı yok"
+            );
+            assert!(css.contains(".poster-lift"), "{id}: poster çerçevesi yok");
+            assert!(
+                css.contains(".card-progress"),
+                "{id}: ilerleme çubuğu kuralı yok"
             );
         }
     }

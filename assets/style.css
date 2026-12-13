@@ -54,8 +54,7 @@
                     transition: transform 140ms ease, background-color 140ms ease;
                 }
                 .title-btn:hover {
-                    transform: scale(1.04);
-                    background-color: alpha(currentColor, 0.08);
+                    background-color: alpha(currentColor, 0.06);
                 }
                 .title-btn:active {
                     transform: scale(0.97);
@@ -84,7 +83,7 @@
                 /* === Poster-lift: hoverda yazılar sabit, sadece poster kalkar
                        (Lowell137/animecix-linux, MIT lisanslı uyarlama) === */
                 .poster-lift {
-                    transition: transform 140ms ease;
+                    transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
                 }
                 .poster-lift.lifted {
                     transform: translateY(-3px);
