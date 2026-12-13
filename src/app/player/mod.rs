@@ -2011,11 +2011,9 @@ pub(crate) fn seek_mark_values(times: &crate::api::SkipTimes, dur: f64) -> Vec<f
 }
 
 fn apply_seek_marks(s: &PlayerState, dur: f64) {
-    s.seek.clear_marks();
     let mut fracs: Vec<f64> = Vec::new();
     if let Some(plan) = &s.plan {
         for v in seek_mark_values(&plan.times, dur) {
-            s.seek.add_mark(v, gtk::PositionType::Bottom, None::<&str>);
             fracs.push(v / 1000.0);
         }
     }

@@ -604,18 +604,18 @@ pub fn build_control_bar(
             if fracs.is_empty() || w <= 0 || h <= 0 {
                 return;
             }
-            let y0 = h as f64 * 0.15;
-            let y1 = h as f64 * 0.85;
+            let y0 = h as f64 * 0.60;
+            let y1 = h as f64 * 0.82;
             cr.set_line_cap(cairo::LineCap::Round);
             for f in fracs.iter() {
                 let x = f * w as f64;
-                cr.set_line_width(4.0);
+                cr.set_line_width(3.5);
                 cr.set_source_rgba(0.0, 0.0, 0.0, 0.55);
                 cr.move_to(x, y0);
                 cr.line_to(x, y1);
                 let _ = cr.stroke();
                 cr.set_line_width(2.0);
-                cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.85);
                 cr.move_to(x, y0);
                 cr.line_to(x, y1);
                 let _ = cr.stroke();
