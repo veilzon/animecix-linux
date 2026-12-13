@@ -1,6 +1,6 @@
 use gtk::cairo;
 use gtk::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::f64::consts::TAU;
 use std::rc::Rc;
 
@@ -372,6 +372,8 @@ pub struct ControlBar {
     pub back10_btn: gtk::Button,
     pub fwd10_btn: gtk::Button,
     pub seek: gtk::Scale,
+    pub seek_ticks: gtk::DrawingArea,
+    pub seek_tick_fracs: Rc<RefCell<Vec<f64>>>,
     pub spinner: BusySpinner,
     pub cur_lbl: gtk::Label,
     pub dur_lbl: gtk::Label,
@@ -590,6 +592,37 @@ pub fn build_control_bar(
 
     let seek_row = gtk::Overlay::new();
     seek_row.set_child(Some(&seek));
+    // Chapter (OP/ED) tikleri: seekbar üstüne çizilir; ince GtkScale
+    // mark'larından çok daha belirgindir.
+    let seek_tick_fracs = Rc::new(RefCell::new(Vec::new()));
+    let seek_ticks = gtk::DrawingArea::new();
+    seek_ticks.set_can_target(false);
+    seek_ticks.set_draw_func({
+        let fracs = seek_tick_fracs.clone();
+        move |_, cr, w, h| {
+            let fracs = fracs.borrow();
+            if fracs.is_empty() || w <= 0 || h <= 0 {
+                return;
+            }
+            let y0 = h as f64 * 0.15;
+            let y1 = h as f64 * 0.85;
+            cr.set_line_cap(cairo::LineCap::Round);
+            for f in fracs.iter() {
+                let x = f * w as f64;
+                cr.set_line_width(4.0);
+                cr.set_source_rgba(0.0, 0.0, 0.0, 0.55);
+                cr.move_to(x, y0);
+                cr.line_to(x, y1);
+                let _ = cr.stroke();
+                cr.set_line_width(2.0);
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+                cr.move_to(x, y0);
+                cr.line_to(x, y1);
+                let _ = cr.stroke();
+            }
+        }
+    });
+    seek_row.add_overlay(&seek_ticks);
     seek_row.add_overlay(&status);
 
     let bottom_part = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -639,6 +672,8 @@ pub fn build_control_bar(
         back10_btn,
         fwd10_btn,
         seek,
+        seek_ticks,
+        seek_tick_fracs,
         spinner,
         cur_lbl,
         dur_lbl,

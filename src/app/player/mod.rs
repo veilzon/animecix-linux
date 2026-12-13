@@ -138,6 +138,8 @@ struct PlayerState {
     center: gtk::Revealer,
     play_btn: gtk::Button,
     seek: gtk::Scale,
+    seek_ticks: gtk::DrawingArea,
+    seek_tick_fracs: Rc<RefCell<Vec<f64>>>,
     spinner: ui::BusySpinner,
     cur_lbl: gtk::Label,
     dur_lbl: gtk::Label,
@@ -510,6 +512,8 @@ pub fn build(
         center: controls.center_rev.clone(),
         play_btn: controls.play_btn.clone(),
         seek: controls.seek.clone(),
+        seek_ticks: controls.seek_ticks.clone(),
+        seek_tick_fracs: controls.seek_tick_fracs.clone(),
         spinner: controls.spinner.clone(),
         cur_lbl: controls.cur_lbl.clone(),
         dur_lbl: controls.dur_lbl.clone(),
@@ -2008,11 +2012,15 @@ pub(crate) fn seek_mark_values(times: &crate::api::SkipTimes, dur: f64) -> Vec<f
 
 fn apply_seek_marks(s: &PlayerState, dur: f64) {
     s.seek.clear_marks();
+    let mut fracs: Vec<f64> = Vec::new();
     if let Some(plan) = &s.plan {
         for v in seek_mark_values(&plan.times, dur) {
             s.seek.add_mark(v, gtk::PositionType::Bottom, None::<&str>);
+            fracs.push(v / 1000.0);
         }
     }
+    *s.seek_tick_fracs.borrow_mut() = fracs;
+    s.seek_ticks.queue_draw();
 }
 
 /// Oynatma butonundaki dönengeci aç/kapat. İkon dönerken gizlenir.
