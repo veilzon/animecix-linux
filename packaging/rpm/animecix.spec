@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0007
+Version:        1.5.0.0008
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -119,6 +119,10 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Sun Dec 13 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0008-1
+- AnimeciX 1.5.0.0008 COPR paketi
+- VeilzonSubs VVC oynatma ayari (gomulu oynaticida, yoksa HEVC)
+
 * Sat Dec 13 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0007-1
 - AnimeciX 1.5.0.0007 COPR paketi
 - VeilzonSubs otomatik warm ve gomulu client token

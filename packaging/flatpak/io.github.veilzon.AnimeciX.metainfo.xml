@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0008" date="2026-12-13">
+      <description>
+        <p>VeilzonSubs VVC oynatma ayarı: Ayarlar'a "VeilzonSubs bölümlerini VVC desteğiyle oynat" eklendi (varsayılan kapalı). Açıkken ve gömülü oynatıcı kullanılırken bölümler `K-On-VVC/` yolundan açılır; dosya henüz yoksa sessizce HEVC yoluna düşülür. Harici oynatıcıda HEVC kullanılır.</p>
+      </description>
+    </release>
     <release version="1.5.0.0007" date="2026-12-13">
       <description>
         <p>VeilzonSubs otomatik warm: K-On! bölümü oynatılırken istemci worker'a fire-and-forget `/warm` isteği gönderir; worker dosyayı 16 MB'lık parçalar halinde R2 hot cache'e alır. Sonraki oynatma/seek R2 üzerinden hızlanır; warm oynatmayı bloklamaz.</p>

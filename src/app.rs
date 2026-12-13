@@ -5995,6 +5995,14 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0008" {
+        return Some((
+            "Yenilikler (v1.5.0.0008)",
+            vec![
+                "VeilzonSubs VVC oynatma ayarı: Ayarlar'dan açılabilir (varsayılan kapalı); gömülü oynatıcıda bölümler VVC yolundan açılır, dosya yoksa HEVC'e düşülür.",
+            ],
+        ));
+    }
     if v == "1.5.0.0007" {
         return Some((
             "Yenilikler (v1.5.0.0007)",

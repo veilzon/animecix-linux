@@ -1,3 +1,10 @@
+# Changelog — v1.5.0.0008 (güncel sürüm notları)
+
+- **VeilzonSubs VVC oynatma ayarı:** Ayarlar'a "VeilzonSubs bölümlerini VVC
+  desteğiyle oynat" eklendi (varsayılan kapalı). Açıkken ve gömülü oynatıcı
+  kullanılırken bölümler `K-On-VVC/` yolundan açılır; dosya henüz yoksa
+  sessizce HEVC yoluna düşülür. Harici oynatıcıda HEVC kullanılır.
+
 # Changelog — v1.5.0.0007 (güncel sürüm notları)
 
 - **VeilzonSubs otomatik warm:** K-On! bölümü oynatılırken istemci worker'a
