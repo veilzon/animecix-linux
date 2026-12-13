@@ -95,6 +95,14 @@
                     transform: translateY(-3px);
                 }
 
+                /* === Devam kartı ilerleme hapı === */
+                .card-progress-wrap {
+                    background-color: alpha(black, 0.45);
+                    border-radius: 999px;
+                    padding: 3px;
+                    box-shadow: 0 2px 8px alpha(black, 0.35);
+                }
+
                 /* === Spotlight hero (Lowell137/animecix-linux, MIT birebir) === */
                 .hero-clip {
                     border-radius: 18px;

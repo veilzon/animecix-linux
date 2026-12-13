@@ -156,9 +156,9 @@ pub fn theme_css(theme_id: &str) -> String {
          .poster-lift.lifted {{ border-color: alpha({a}, 0.65); \
          box-shadow: 0 10px 26px alpha(black, 0.40); }}\n\
          .card-progress {{ background-color: transparent; }}\n\
-         .card-progress trough {{ min-height: 4px; border: none; \
-         border-radius: 999px; background-color: alpha(black, 0.45); }}\n\
-         .card-progress progress {{ min-height: 4px; border: none; \
+         .card-progress trough {{ min-height: 5px; border: none; \
+         border-radius: 999px; background-color: transparent; }}\n\
+         .card-progress progress {{ min-height: 5px; border: none; \
          border-radius: 999px; background-color: @accent_bg_color; }}\n",
         base = p.base,
         o1 = p.over1,

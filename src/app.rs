@@ -1972,12 +1972,18 @@ impl App {
                 bar.set_fraction(frac);
                 bar.set_show_text(false);
                 bar.set_halign(gtk::Align::Fill);
-                bar.set_valign(gtk::Align::End);
-                bar.set_margin_start(8);
-                bar.set_margin_end(8);
-                bar.set_margin_bottom(8);
+                bar.set_valign(gtk::Align::Center);
                 bar.set_can_target(false);
-                overlay.add_overlay(&bar);
+                let wrap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                wrap.add_css_class("card-progress-wrap");
+                wrap.append(&bar);
+                wrap.set_halign(gtk::Align::Fill);
+                wrap.set_valign(gtk::Align::End);
+                wrap.set_margin_start(10);
+                wrap.set_margin_end(10);
+                wrap.set_margin_bottom(10);
+                wrap.set_can_target(false);
+                overlay.add_overlay(&wrap);
                 overlay.upcast()
             }
             _ => pic.clone().upcast(),
