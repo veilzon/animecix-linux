@@ -702,6 +702,13 @@ impl SettingsView {
         );
         common_group.add(&play_q_row);
 
+        let (vvc_row, vvc_sw) = crate::ui::components::switch_row(
+            "VeilzonSubs bölümlerini VVC desteğiyle oynat",
+            "VeilzonSubs bölümlerini modern video kodeği olan VVC desteği ile oynatır. Bölüm boyutları normale göre yaklaşık yarı yarıya düşürülmüştür.",
+            settings.veilzonsubs_vvc,
+        );
+        common_group.add(&vvc_row);
+
         let (auto_next_row, auto_next_sw) = crate::ui::components::switch_row(
             "Otomatik Sonraki Bölüm",
             "Bölüm bitince sıradakini kendiliğinden açar (kapalıysa n/p ile geçilir)",
@@ -1190,6 +1197,7 @@ impl SettingsView {
             let dr = discord_sw.clone();
             let ds = discord_socket_entry.clone();
             let pq_r = play_q_sw.clone();
+            let vvc_r = vvc_sw.clone();
             let an_r = auto_next_sw.clone();
             let os_r = outro_skip_sw.clone();
             let au_r = auto_update_sw.clone();
@@ -1246,6 +1254,7 @@ impl SettingsView {
                     Some(discord_socket)
                 };
                 updated.play_ask_quality = pq_r.is_active();
+                updated.veilzonsubs_vvc = vvc_r.is_active();
                 updated.auto_next = an_r.is_active();
                 updated.auto_skip_outro = os_r.is_active();
                 updated.auto_update = au_r.is_active();
@@ -1461,7 +1470,9 @@ impl SettingsView {
             discord_test_btn_c.set_sensitive(on);
         });
         let sa5c = save_all.clone();
+        let sa5c_vvc = sa5c.clone();
         play_q_sw.connect_active_notify(move |_| sa5c());
+        vvc_sw.connect_active_notify(move |_| sa5c_vvc());
         let sa5d = save_all.clone();
         auto_next_sw.connect_active_notify(move |_| sa5d());
         let sa5e = save_all.clone();

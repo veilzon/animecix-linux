@@ -34,6 +34,8 @@ pub const SERIES_KON_OVA: &str = "k-on-ova";
 pub const SERIES_KON_S2: &str = "k-on-s2";
 /// Bucket içindeki seri klasörü; çoklu anime desteği için.
 pub const SERIES_DIR: &str = "K-On!";
+/// VVC kopyalarının seri klasörü (varsa).
+pub const SERIES_DIR_VVC: &str = "K-On-VVC";
 /// AnimeciX K-On!! kaydı; aynı kayıt 1. ve 2. sezonu taşır.
 pub const KON_ANIMECIX_ID: u64 = 7889;
 /// Kaynak seçicide API fansub'larından ayrılan sentetik kimlik.
@@ -310,6 +312,11 @@ pub fn is_kon_title(title: &Title) -> bool {
 /// AnimeciX K-On bölümünü bu kaynaktaki dosya adına eşler.
 /// S1 normal bölümleri bu kaynakta yok; yalnız S1 OVA eşlenir.
 pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
+    filename_for_episode_in(title, ep, SERIES_DIR)
+}
+
+/// Aynı eşleme; `dir` HEVC (`K-On!`) veya VVC (`K-On-VVC`) klasörüdür.
+pub fn filename_for_episode_in(title: &Title, ep: &AppEpisode, dir: &str) -> Option<String> {
     if !is_kon_title(title) {
         return None;
     }
@@ -319,13 +326,32 @@ pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
         || name.contains("plan!")
         || name.contains("live house");
     match ep.season {
-        1 if ova || ep.episode == 14 => Some(format!("{SERIES_DIR}/S1-OVA.mkv")),
+        1 if ova || ep.episode == 14 => Some(format!("{dir}/S1-OVA.mkv")),
         2 if (1..=26).contains(&ep.episode) && !ova => {
-            Some(format!("{SERIES_DIR}/S2-{:02}.mkv", ep.episode))
+            Some(format!("{dir}/S2-{:02}.mkv", ep.episode))
         }
-        2 if ova || ep.episode >= 27 => Some(format!("{SERIES_DIR}/S2-OVA.mkv")),
+        2 if ova || ep.episode >= 27 => Some(format!("{dir}/S2-OVA.mkv")),
         _ => None,
     }
+}
+
+/// VVC dosyası worker'da var mı? (HEAD; kuyruktaki bölümler 404 döner.)
+pub fn vvc_file_available(filename: &str) -> bool {
+    let Some(url) = url_for_filename(filename) else {
+        return false;
+    };
+    let Ok(client) = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+    else {
+        return false;
+    };
+    client
+        .head(&url)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
 }
 
 pub fn is_direct_url(url: &str) -> bool {
@@ -383,7 +409,14 @@ pub fn attach_for_episode(
 
 /// K-On bölümü için kaynak seçicide görünecek sentetik fansub girdisi.
 pub fn fansub_for_episode(title: &Title, ep: &AppEpisode) -> Option<FansubInfo> {
-    let filename = filename_for_episode(title, ep)?;
+    fansub_for_episode_with(title, ep, false)
+}
+
+/// `vvc=true` ise oynatma yolu `K-On-VVC/...` olur (dosya varlığı çağıran
+/// tarafından HEAD ile doğrulanmalıdır).
+pub fn fansub_for_episode_with(title: &Title, ep: &AppEpisode, vvc: bool) -> Option<FansubInfo> {
+    let dir = if vvc { SERIES_DIR_VVC } else { SERIES_DIR };
+    let filename = filename_for_episode_in(title, ep, dir)?;
     let url = url_for_filename(&filename)?;
     Some(FansubInfo {
         template_id: TEMPLATE_ID,
@@ -555,6 +588,13 @@ mod tests {
         let fs = fansub_for_episode(&title, &ep(2, 5, "5. Bölüm")).unwrap();
         assert!(fs.mirrors[0].url.contains("/K-On!/"));
         assert!(fs.mirrors[0].url.ends_with("/S2-05.mkv"));
+        let vvc = fansub_for_episode_with(&title, &ep(2, 5, "5. Bölüm"), true).unwrap();
+        assert!(vvc.mirrors[0].url.contains("/K-On-VVC/"));
+        assert!(vvc.mirrors[0].url.ends_with("/S2-05.mkv"));
+        assert_eq!(
+            filename_for_episode_in(&title, &ep(1, 14, "Ova Bölüm"), SERIES_DIR_VVC).as_deref(),
+            Some("K-On-VVC/S1-OVA.mkv")
+        );
     }
 
     #[test]

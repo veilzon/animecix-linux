@@ -1075,6 +1075,10 @@ pub struct Settings {
     /// Oynatma öncesi kalite sorulsun (varsayılan kapalı; indirmeden bağımsız).
     #[serde(default)]
     pub play_ask_quality: bool,
+    /// VeilzonSubs bölümlerini VVC dosyalarıyla oynat (varsayılan kapalı;
+    /// yalnızca gömülü oynatıcıda; dosya yoksa HEVC'e düşülür).
+    #[serde(default)]
+    pub veilzonsubs_vvc: bool,
     /// Bölüm bitince sıradakine otomatik geç (varsayılan kapalı; manuel
     /// `n`/`p` her zaman açık ve mpv içinden çalışır).
     #[serde(default)]
@@ -1592,6 +1596,7 @@ impl Default for Settings {
             show_music_hint: true,
             show_intro_hint: true,
             play_ask_quality: false,
+            veilzonsubs_vvc: false,
             auto_next: false,
             auto_skip_outro: false,
             show_home_hero: true,
@@ -5915,6 +5920,7 @@ mod tests {
             !old.play_ask_quality,
             "oynatma kalite sorusu varsayılan kapalı"
         );
+        assert!(!old.veilzonsubs_vvc, "VVC varsayılan kapalı");
         let mut s = Settings::default();
         s.theme = "bordo".into();
         s.show_music_hint = false;

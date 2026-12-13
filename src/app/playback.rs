@@ -32,7 +32,14 @@ impl App {
             self.play_local_record(title, ep, &rec);
             return;
         }
-        if let Some(filename) = crate::veilzonsubs::filename_for_episode(title, ep) {
+        let use_vvc =
+            self.settings.borrow().veilzonsubs_vvc && self.settings.borrow().embedded_player;
+        let warm_dir = if use_vvc {
+            crate::veilzonsubs::SERIES_DIR_VVC
+        } else {
+            crate::veilzonsubs::SERIES_DIR
+        };
+        if let Some(filename) = crate::veilzonsubs::filename_for_episode_in(title, ep, warm_dir) {
             crate::warm::on_play(&filename);
         }
         let title = title.clone();
@@ -61,7 +68,25 @@ impl App {
             }
             // K-On bölümüyse VeilzonSubs'ı kaynak seçiciye ekle. API
             // ulaşılamasa bile doğrudan MKV kaynağı oynatılabilsin.
-            if let Some(fs) = crate::veilzonsubs::fansub_for_episode(&title_s, &ep_s) {
+            // VVC açık + gömülü oynatıcıda: dosya worker'da varsa VVC yolu,
+            // yoksa (kuyrukta) sessizce HEVC yolu kullanılır.
+            let fs_opt = if use_vvc {
+                let vvc_name = crate::veilzonsubs::filename_for_episode_in(
+                    &title_s,
+                    &ep_s,
+                    crate::veilzonsubs::SERIES_DIR_VVC,
+                );
+                match vvc_name {
+                    Some(name) if crate::veilzonsubs::vvc_file_available(&name) => {
+                        crate::warm::on_play(&name);
+                        crate::veilzonsubs::fansub_for_episode_with(&title_s, &ep_s, true)
+                    }
+                    _ => crate::veilzonsubs::fansub_for_episode(&title_s, &ep_s),
+                }
+            } else {
+                crate::veilzonsubs::fansub_for_episode(&title_s, &ep_s)
+            };
+            if let Some(fs) = fs_opt {
                 res = match res {
                     Ok(mut list) => {
                         if !list.iter().any(|f| f.template_id == fs.template_id) {
@@ -272,7 +297,9 @@ impl App {
                 );
                 return;
             };
-            if let Some(filename) = crate::veilzonsubs::filename_for_episode(title, ep) {
+            let warm_name = crate::warm::filename_from_stream_url(&url)
+                .or_else(|| crate::veilzonsubs::filename_for_episode(title, ep));
+            if let Some(filename) = warm_name {
                 crate::warm::on_play(&filename);
             }
             self.busy(false);
