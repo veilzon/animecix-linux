@@ -1526,11 +1526,13 @@ impl App {
             stack.set_transition_type(transition);
             stack.add_named(&widget, Some(name));
             // Geri-dönüş bayrağı: hafif SlideRight, yoksa ileri varsayılanı.
+            // Azaltılmış harekette geçişler anında olur.
+            let reduced = !crate::theme::animations_enabled();
             if BACK_ANIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
                 stack.set_transition_type(gtk::StackTransitionType::SlideRight);
-                stack.set_transition_duration(120);
+                stack.set_transition_duration(if reduced { 0 } else { 120 });
             } else {
-                stack.set_transition_duration(220);
+                stack.set_transition_duration(if reduced { 0 } else { 220 });
             }
             stack.set_visible_child_name(name);
 

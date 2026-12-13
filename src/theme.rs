@@ -122,6 +122,15 @@ pub fn accent_rgb(theme_id: &str) -> (u8, u8, u8) {
     }
 }
 
+/// Kullanıcı hareketi azaltmayı seçtiyse animasyonlar kapalıdır
+/// (GTK `gtk-enable-animations` ayarı). Test ortamında varsayılan açık.
+pub fn animations_enabled() -> bool {
+    let Some(settings) = gtk::Settings::default() else {
+        return true;
+    };
+    settings.property::<bool>("gtk-enable-animations")
+}
+
 /// Tema CSS'i. Bilinmeyen id → koyu (güvenli varsayılan).
 pub fn theme_css(theme_id: &str) -> String {
     let id = if THEMES.iter().any(|(i, _)| *i == theme_id) {
@@ -302,6 +311,28 @@ mod tests {
             !css.contains("98,160,234"),
             "koyu zeminde mavi ışıltı kalmamalı"
         );
+    }
+
+    #[test]
+    fn accent_contrasts_with_every_base() {
+        fn lum(hex: &str) -> f64 {
+            let h = hex.trim_start_matches('#');
+            let chan = |i: usize| {
+                let c = u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f64 / 255.0;
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * chan(0) + 0.7152 * chan(2) + 0.0722 * chan(4)
+        }
+        for (id, _) in THEMES {
+            let p = palette(id);
+            let (la, lb) = (lum(p.accent), lum(p.base));
+            let ratio = (la.max(lb) + 0.05) / (la.min(lb) + 0.05);
+            assert!(ratio >= 3.0, "{id}: accent/base kontrastı {ratio:.2} < 3.0");
+        }
     }
 
     #[test]

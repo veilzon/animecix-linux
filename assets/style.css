@@ -1,4 +1,10 @@
-/* === FlowBoxChild Temizliği (Çift arka plan engelleme) === */
+/* === Odak halkaları === */
+                :focus-visible {
+                    outline: 2px solid alpha(@accent_color, 0.85);
+                    outline-offset: 2px;
+                }
+
+                /* === FlowBoxChild Temizliği (Çift arka plan engelleme) === */
                 flowboxchild {
                     padding: 0;
                     margin: 0;
