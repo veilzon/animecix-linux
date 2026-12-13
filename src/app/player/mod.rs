@@ -101,6 +101,7 @@ struct PlayerState {
     plan: Option<SkipPlan>,
     chapter_plan: Option<crate::skip::ChapterPlan>,
     chapters_checked: bool,
+    seek_marks_done: bool,
     plan_rx: Option<std::sync::mpsc::Receiver<Option<SkipPlan>>>,
     plan_requested: bool,
     fast_embeds: Vec<String>,
@@ -472,6 +473,7 @@ pub fn build(
         plan: req.plan.clone(),
         chapter_plan: None,
         chapters_checked: false,
+        seek_marks_done: false,
         plan_rx: None,
         plan_requested: false,
         fast_embeds: req.fast_embeds.clone(),
@@ -1159,6 +1161,8 @@ fn start_source(state: &Rc<RefCell<PlayerState>>, resume: Option<f64>) {
         s.media_loaded = false;
         s.chapter_plan = None;
         s.chapters_checked = false;
+        s.seek_marks_done = false;
+        s.seek.clear_marks();
         s.seek_spinner = None;
         s.load_started = Instant::now();
         s.resume = resume;
@@ -1957,6 +1961,8 @@ fn load_resolved_source(state: &Rc<RefCell<PlayerState>>, url: &str) {
         s.media_loaded = false;
         s.chapter_plan = None;
         s.chapters_checked = false;
+        s.seek_marks_done = false;
+        s.seek.clear_marks();
         s.status.set_text("yükleniyor…");
         s.status.set_visible(true);
         let Some(p) = s.player.as_ref() else { return };
@@ -1985,6 +1991,28 @@ fn buffer_percent(pos: f64, cache_time: f64, dur: f64) -> f64 {
 /// geçilir.
 pub(crate) fn eof_is_premature(pos: f64, dur: f64) -> bool {
     dur > 0.0 && pos < dur * 0.9
+}
+
+/// Seekbar (0..1000) üzerinde OP/ED sınırlarının konumları.
+pub(crate) fn seek_mark_values(times: &crate::api::SkipTimes, dur: f64) -> Vec<f64> {
+    if !(dur > 0.0) {
+        return Vec::new();
+    }
+    [times.op_start, times.op_end, times.ed_start, times.ed_end]
+        .iter()
+        .flatten()
+        .filter(|t| **t > 0.0 && **t < dur)
+        .map(|t| t / dur * 1000.0)
+        .collect()
+}
+
+fn apply_seek_marks(s: &PlayerState, dur: f64) {
+    s.seek.clear_marks();
+    if let Some(plan) = &s.plan {
+        for v in seek_mark_values(&plan.times, dur) {
+            s.seek.add_mark(v, gtk::PositionType::Bottom, None::<&str>);
+        }
+    }
 }
 
 /// Oynatma butonundaki dönengeci aç/kapat. İkon dönerken gizlenir.
@@ -2321,6 +2349,10 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
                     }
                 }
                 s.chapters_checked = true;
+            }
+            if s.chapters_checked && !s.seek_marks_done && s.plan.is_some() {
+                apply_seek_marks(&s, dur);
+                s.seek_marks_done = true;
             }
             eprintln!("[EMBED] video hazır");
         }
@@ -2770,6 +2802,23 @@ mod tests {
         assert!(!eof_is_premature(1400.0, 1451.0));
         assert!(!eof_is_premature(1451.0, 1451.0));
         assert!(!eof_is_premature(0.0, 0.0));
+    }
+
+    #[test]
+    fn seek_marks_map_op_ed_boundaries() {
+        let times = crate::api::SkipTimes {
+            op_start: Some(90.0),
+            op_end: Some(180.0),
+            ed_start: Some(1320.0),
+            ed_end: Some(1410.0),
+        };
+        let marks = seek_mark_values(&times, 1440.0);
+        assert_eq!(marks.len(), 4);
+        assert!((marks[0] - 62.5).abs() < 1e-9);
+        assert!((marks[3] - 979.1667).abs() < 0.01);
+        assert!(seek_mark_values(&times, 0.0).is_empty());
+        let none = crate::api::SkipTimes::default();
+        assert!(seek_mark_values(&none, 1440.0).is_empty());
     }
 
     #[test]

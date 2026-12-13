@@ -15,7 +15,11 @@ pub fn player_css() -> String {
             rgba(0,0,0,0.08) 82%, rgba(0,0,0,0.60) 100%);
     }
     .player-text { color: #FFFFFF; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
-    .player-controls { background: rgba(10,10,14,0.48); border-radius: 14px; padding: 9px 12px; }
+    .player-controls {
+        background: rgba(12,12,16,0.55); border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 18px; padding: 10px 14px;
+        box-shadow: 0 10px 34px rgba(0,0,0,0.45);
+    }
     .player-play-btn {
         -gtk-icon-size: 32px; color: #FFFFFF; min-width: 56px; min-height: 56px;
         padding: 0; border: 1px solid rgba(255,255,255,0.14);
@@ -39,13 +43,14 @@ pub fn player_css() -> String {
     .player-center-btn label { color: #FFFFFF; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
     .embed-controls scale { padding: 0; }
     .embed-controls scale trough {
-        background: rgba(255,255,255,0.3); min-height: 4px; border-radius: 2px;
+        background: rgba(255,255,255,0.28); min-height: 5px; border-radius: 999px;
         margin: 0; padding: 0;
     }
-    .embed-controls scale highlight { background: #FFFFFF; min-height: 4px; border-radius: 2px; }
+    .embed-controls scale highlight { background: #FFFFFF; min-height: 5px; border-radius: 999px; }
     .embed-controls scale fill {
-        background: rgba(255,255,255,0.42); min-height: 4px; border-radius: 2px;
+        background: alpha(@accent_color, 0.55); min-height: 5px; border-radius: 999px;
     }
+    .embed-controls scale marks { color: rgba(255,255,255,0.75); }
     .player-spinner { color: rgba(255,255,255,0.92); }
     .embed-controls scale slider {
         background: #FFFFFF; border: none; min-width: 14px; min-height: 14px;
