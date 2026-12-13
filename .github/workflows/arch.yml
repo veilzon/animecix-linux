@@ -24,6 +24,8 @@ jobs:
       image: archlinux:latest
       options: --user root
     timeout-minutes: 90
+    env:
+      VEILZON_CLIENT_WARM_TOKEN: ${{ secrets.VEILZON_CLIENT_WARM_TOKEN }}
     steps:
       - name: Etiketi çöz
         id: tag

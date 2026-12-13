@@ -38,6 +38,8 @@ jobs:
       run:
         shell: bash
     timeout-minutes: 60
+    env:
+      VEILZON_CLIENT_WARM_TOKEN: ${{ secrets.VEILZON_CLIENT_WARM_TOKEN }}
     steps:
       - name: Etiketi çöz
         run: |

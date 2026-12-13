@@ -25,6 +25,8 @@ jobs:
       run:
         shell: bash
     timeout-minutes: 60
+    env:
+      VEILZON_CLIENT_WARM_TOKEN: ${{ secrets.VEILZON_CLIENT_WARM_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
