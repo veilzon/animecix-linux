@@ -118,7 +118,7 @@ pub fn run(path: &str) {
             plan: None,
             saved_pos: None,
             clip_range: None,
-            upscale: "off".into(),
+            upscale: std::env::var("ANIMECIX_SMOKE_UPSCALE").unwrap_or_else(|_| "off".into()),
             hwdec: std::env::var("ANIMECIX_SMOKE_HWDEC").unwrap_or_else(|_| "off".into()),
             auto_fullscreen: false,
             show_skip_button: true,
@@ -137,6 +137,11 @@ pub fn run(path: &str) {
             return;
         };
         let player = Rc::new(player);
+        if let Ok(speed) = std::env::var("ANIMECIX_SMOKE_SPEED") {
+            if let Ok(speed) = speed.parse::<f64>() {
+                player.set_speed(speed);
+            }
+        }
         window.set_content(Some(player.widget()));
         window.present();
 

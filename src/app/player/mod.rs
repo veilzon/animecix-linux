@@ -85,6 +85,7 @@ struct PlayerState {
     media_loaded: bool,
     ready_sent: bool,
     terminal_sent: bool,
+    eof_retry: bool,
     source_loaded: bool,
     resolving: bool,
     pending_resolve: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
@@ -181,6 +182,15 @@ impl EmbeddedPlayer {
             .as_ref()
             .map(|p| p.pos())
             .unwrap_or(0.0)
+    }
+
+    /// Test/otomasyon için oynatma hızı; normal UI hız kontrolünü kullanır.
+    pub fn set_speed(&self, speed: f64) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.set_speed(speed);
+            }
+        }
     }
 
     /// Klavye odağını video alanına verir; oynatıcı açılır açılmaz
@@ -446,6 +456,7 @@ pub fn build(
         media_loaded: false,
         ready_sent: false,
         terminal_sent: false,
+        eof_retry: false,
         source_loaded: false,
         resolving: false,
         pending_resolve: None,
@@ -1211,6 +1222,7 @@ fn advance_source(state: &Rc<RefCell<PlayerState>>) {
         Ok(mut s) => match s.queue.next_after_failure() {
             Some(n) => {
                 s.queue.index = n;
+                s.eof_retry = false;
                 Some(n)
             }
             None => None,
@@ -1968,6 +1980,13 @@ fn buffer_percent(pos: f64, cache_time: f64, dur: f64) -> f64 {
     (cache_time.max(pos).max(0.0) / dur).clamp(0.0, 1.0)
 }
 
+/// EOF konumu sürenin %90'ından önceyse bu normal bitiş değil, kaynağın
+/// erken kopmasıdır; önce aynı kaynak yeniden denenir, olmazsa sonrakine
+/// geçilir.
+pub(crate) fn eof_is_premature(pos: f64, dur: f64) -> bool {
+    dur > 0.0 && pos < dur * 0.9
+}
+
 /// Oynatma butonundaki dönengeci aç/kapat. İkon dönerken gizlenir.
 fn set_spinner(s: &mut PlayerState, on: bool) {
     s.spinner.set_active(on);
@@ -2227,6 +2246,7 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
     }
 
     let mut advance_now = false;
+    let mut retry_at: Option<f64> = None;
     let (ready_now, finished_now, auto_next_now) = {
         let mut s = match st.try_borrow_mut() {
             Ok(s) => s,
@@ -2375,9 +2395,22 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
 
         let mut finished_now = false;
         let mut auto_next_now = false;
-        if eof && dur > 0.0 && !s.terminal_sent {
-            if pos < dur * 0.9 && s.load_started.elapsed().as_secs() < 60 {
-                advance_now = true;
+        if eof && dur > 0.0 && s.media_loaded && !s.terminal_sent {
+            let source = s.queue.current().map(|src| src.hint_url()).unwrap_or("");
+            let source: String = source.chars().take(80).collect();
+            eprintln!(
+                "[EMBED] EOF: pos={pos:.1} dur={dur:.1} cache={cache_time:.1} paused_for_cache={paused_for_cache} idle={idle} elapsed={:.0}s kaynak={source}",
+                s.load_started.elapsed().as_secs_f64()
+            );
+            if eof_is_premature(pos, dur) {
+                if !s.eof_retry {
+                    s.eof_retry = true;
+                    eprintln!("[EMBED] erken EOF, aynı kaynak {pos:.1}s'den yeniden deneniyor");
+                    retry_at = Some(pos);
+                } else {
+                    eprintln!("[EMBED] erken EOF tekrarlandı, kaynak değişiyor");
+                    advance_now = true;
+                }
             } else {
                 s.terminal_sent = true;
                 finished_now = true;
@@ -2550,6 +2583,10 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         (ready_now, finished_now, auto_next_now)
     };
 
+    if let Some(pos) = retry_at {
+        start_source(st, Some(pos));
+        return;
+    }
     if advance_now {
         advance_source(st);
         return;
@@ -2724,6 +2761,15 @@ mod tests {
         assert_eq!(buffer_percent(0.0, 0.0, 0.0), 0.0);
         assert_eq!(buffer_percent(0.0, f64::NAN, 100.0), 0.0);
         assert_eq!(buffer_percent(0.0, 500.0, 100.0), 1.0);
+    }
+
+    #[test]
+    fn early_eof_is_not_a_normal_finish() {
+        assert!(eof_is_premature(433.0, 1451.0));
+        assert!(eof_is_premature(100.0, 1451.0));
+        assert!(!eof_is_premature(1400.0, 1451.0));
+        assert!(!eof_is_premature(1451.0, 1451.0));
+        assert!(!eof_is_premature(0.0, 0.0));
     }
 
     #[test]
