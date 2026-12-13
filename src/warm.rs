@@ -97,7 +97,8 @@ fn normalize_token(raw: &str) -> Option<String> {
     } else if let Some(inner) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
         value = inner;
     }
-    let value = value.trim();
+    let value = value.split('#').next().unwrap_or(value).trim();
+    let value = value.split_whitespace().next().unwrap_or(value).trim();
     (!value.is_empty()).then(|| value.to_string())
 }
 
@@ -156,6 +157,15 @@ fn should_attempt(last: Option<Instant>, now: Instant) -> bool {
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn warm_env_paths() -> Vec<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.trim().is_empty() {
+            let config = PathBuf::from(xdg);
+            return vec![
+                config.join("kon/client_warm.env"),
+                config.join("kon/warm.env"),
+            ];
+        }
+    }
     let Some(home) = std::env::var_os("HOME") else {
         return Vec::new();
     };
@@ -293,6 +303,15 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "network: needs embedded client token and worker"]
+    fn embedded_token_reaches_worker() {
+        let token = embedded_token().expect("gömülü token");
+        let url = warm_url("K-On!/S2-01.mkv").expect("warm URL");
+        let result = fetch_json(&url, Some(token)).expect("warm isteği");
+        assert!(result.cached || result.warming || result.queued);
+    }
+
+    #[test]
     fn token_precedence_is_env_then_file_then_embedded() {
         assert_eq!(
             parse_token(
@@ -332,6 +351,18 @@ mod tests {
             Some("embedded".into())
         );
         assert_eq!(parse_token(None, None, None), None);
+    }
+
+    #[test]
+    fn token_with_comment_and_trailing_junk_is_trimmed() {
+        assert_eq!(
+            parse_token(Some("abc # yorum"), None, None),
+            Some("abc".into())
+        );
+        assert_eq!(
+            parse_token(None, Some("CLIENT_WARM_TOKEN=abc def\n"), None),
+            Some("abc".into())
+        );
     }
 
     #[test]

@@ -85,11 +85,13 @@ worker'a gereksiz kopyalama isteği gitmez. Cooldown dolunca yeniden denenir.
 
 ### 6. Durum kontrolü ve URL
 
-Worker `/status` yalnızca `{"cached": bool, "size": ...}` döndürür. İstemci
-hangi URL'yi kullanacağını değiştirmez: hem R2 hem HF durumunda oynatma
-URL'si aynı worker URL'sidir. Bu yüzden `/status` **gözlemseldir**; sonuç
-`[WARM]` logunda `cached=true → R2` / `cached=false → HF` olarak görünür.
-Oynatma akışı durum yanıtını beklemez.
+Worker `/status` `{"cached": bool, "warming": bool, "progress": {...}}`
+döndürür. Worker warm'ı 16 MB'lık parçalar halinde cron ile yapar; ilk
+oynatma sırasında `progress` yüzdesi loglanır. İstemci hangi URL'yi
+kullanacağını değiştirmez: hem R2 hem HF durumunda oynatma URL'si aynı
+worker URL'sidir. Bu yüzden `/status` **gözlemseldir**; sonuç `[WARM]`
+logunda `cached=true → R2` / `cached=false → HF` olarak görünür. Oynatma
+akışı durum yanıtını beklemez.
 
 ### 7. İş parçacıkları ve hata davranışı
 

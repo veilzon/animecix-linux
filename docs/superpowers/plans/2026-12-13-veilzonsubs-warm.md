@@ -45,7 +45,8 @@
   - `pub fn warm_url(filename: &str) -> Option<String>`
   - `pub fn status_url(filename: &str) -> Option<String>`
   - `pub fn filename_from_stream_url(url: &str) -> Option<String>`
-  - `pub struct WarmResult { pub cached: bool, pub warming: bool, pub size: Option<u64> }`
+  - `pub struct WarmResult { pub cached: bool, pub warming: bool, pub queued: bool, pub size: Option<u64>, pub progress: Option<WarmProgress> }`
+  - `pub struct WarmProgress { pub part: u64, pub parts: u64, pub bytes: u64, pub total: u64 }`
   - `fn parse_response(body: &str) -> Result<WarmResult, String>`
   - `fn should_attempt(last: Option<Instant>, now: Instant) -> bool`
   - `pub const WARM_RETRY: Duration = Duration::from_secs(600)`
@@ -608,6 +609,20 @@ grep -E '\[WARM\]|PLAYER_SMOKE_READY|video hazır|403' /tmp/opencode/warm-embedd
 ```
 
 Expected: `[WARM] ... warming=...` satırı 403 içermez; `PLAYER_SMOKE_READY` ve `video hazır` vardır.
+
+Not: `--player-smoke` doğrudan `player_smoke::run` çağırır ve `App::play`'i
+atlar; bu yüzden `/warm` istemez. Gömülü token'ı worker'a karşı doğrulamak
+için ignored ağ testini çalıştır:
+
+```bash
+tok=$(sed -n 's/^CLIENT_WARM_TOKEN=//p' "$HOME/.config/kon/client_warm.env")
+VEILZON_CLIENT_WARM_TOKEN="$tok" HOME=/tmp/opencode/warm-embedded-smoke/home \
+  cargo test --release --bin animecix embedded_token_reaches_worker -- --ignored
+unset tok
+```
+
+Expected: `1 passed`; test `embedded_token()` ile `/warm` çağırır ve
+`cached || warming || queued` görür.
 
 - [ ] **Step 4: Build the AppImage with the embedded token and smoke it**
 
