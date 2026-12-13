@@ -32,6 +32,9 @@ impl App {
             self.play_local_record(title, ep, &rec);
             return;
         }
+        if let Some(filename) = crate::veilzonsubs::filename_for_episode(title, ep) {
+            crate::warm::on_play(&filename);
+        }
         let title = title.clone();
         let ep = ep.clone();
         eprintln!(
@@ -269,6 +272,9 @@ impl App {
                 );
                 return;
             };
+            if let Some(filename) = crate::veilzonsubs::filename_for_episode(title, ep) {
+                crate::warm::on_play(&filename);
+            }
             self.busy(false);
             self.play_candidates(
                 title,
@@ -1014,6 +1020,9 @@ impl App {
         fansub_id: i64,
         plan: Option<crate::skip::SkipPlan>,
     ) {
+        if let Some(url) = candidates.first() {
+            crate::warm::log_cached_for_source(url);
+        }
         let gen = self
             .play_gen
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
