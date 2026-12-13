@@ -8,7 +8,7 @@
 
 **Linux için GTK4/libadwaita ile yazılmış anime, dizi ve film izleme masaüstü istemcisi.**
 
-**Flatpak** (önerilen), **.deb/.rpm** paketleri veya tek dosyalık taşınabilir
+**Flatpak** (önerilen), **.deb/.rpm**, **Arch** ve **Gentoo** paketleri veya tek dosyalık taşınabilir
 **AppImage** olarak dağıtılır. Flatpak kendi depomuzdan kurulur; güncellemeler uygulama içinden
 denetlenir ve `flatpak update` ile de yapılabilir. Flatpak kendi libmpv'sini taşır; AppImage
 libmpv'yi paket içinde getirir, deb/rpm sistemdeki libmpv'yi (`mpv` paketi) ve GTK4/libadwaita'yı kullanır.
@@ -27,26 +27,24 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **Keşfet / Takvim / Haberler**: tür-sıralama filtreli katalog, ad/alternatif ad/bölüm aramalı ve takip edilebilir yayın takvimi, uygulama içi haberler (yazı boyu ayarlanabilir)
 - **8 koyu tema**: Koyu, Bordo, Orman, Lacivert, Mor, Aurora, Gün Batımı, Neon; karşılama ekranında canlı önizleme
 - **Hızlı arama**: ana sayfadaki öne çıkan alanın üstündeki arama çubuğu Enter ile sonuç penceresi açar; bölüm ekranında hızlı bölüm arama
-- **Oynatıcı**: Gömülü libmpv oynatıcı (varsayılan, Lowell benzeri kontroller, şarkı kartları) veya Ayarlar'dan harici mpv; otomatik tam ekran, resmi intro/outro atlama (`s`/`e`), çalan şarkı bilgisi ve Shift+M ile tarayıcıda açma, `n`/`p` ile önceki/sonraki bölüm (otomatik geçiş ayarı da var), kaynak/fansub seçici ve kalite ölçümü; indirilmiş bölümlerde de intro/outro atlama çalışır
+- **Oynatıcı**: Gömülü libmpv oynatıcı (varsayılan, Lowell benzeri kontroller, şarkı kartları) veya Ayarlar'dan harici mpv; otomatik tam ekran, resmi intro/outro atlama (`s`/`e`), çalan şarkı bilgisi ve Shift+M ile tarayıcıda açma, `n`/`p` ile sonraki/önceki bölüm (otomatik geçiş ayarı da var), kaynak/fansub seçici ve kalite ölçümü; indirilmiş bölümlerde de intro/outro atlama çalışır
 - **Oynatma geri bildirimi**: Önbellek doluluk çubuğu, oynatma butonunda yükleme dönengeci ve seek sırasında görsel geri bildirim; otomatik sonraki bölümle birlikte outro'yu atlama
 - **Birlikte İzle**: Gömülü oynatıcıda en fazla 4 kişilik senkron oda; host oynatmayı yönetir, misafir oynatma kontrolleri kilitlenir. Yggdrasil (`yggstack`) üzerinden NAT arkasından bağlantı, oda sohbeti ve `V` ile bas-konuş ses; hesap gerekmez
 - **Takip**: Favoriler, sürükle-bırak sıralamalı Maraton, izleme Geçmişi, kaldığın yerden devam; izlendi işaretlenen bölümün ilerleme çubuğu anında dolar
 - **Yayın Takibi**: Takvim yalnızca yayın programını gösterir; bildirim kararı takip edilen yapımların **bölüm listesi** üzerinden verilir (15 dk önbellek, **Bölümleri Yenile** düğmesi ve yeni bölümde otomatik tazeleme). Uygulama açıkken uygulama içi toast, kapalıyken hafif `animecix-calendar` arka plan takipçisi (sistem bildirimi); kaçırılan bildirim uygulama açılınca bir kez gösterilir
 - **İstatistikler**: anime/bölüm/süre özeti, en çok izlenenler, sezon dağılımı ve son 8 haftanın izleme ritmi; filmler bölüm sayılmaz, ayrı film sayısı gösterilir
-- **Discord Rich Presence**: Discord'da “Watching” olarak görünür; anime kapağı, bölüm bilgisi, AnimeciX indirme bağlantısı ve Discord üzerinden Birlikte İzle'ye katılma desteklenir. Oda aktifken profil kartında **Katıl** düğmesi görünür; misafir uygulaması kapalıysa bile join bağlantısı uygulamayı açar. RPC soketleri (`discord-ipc-*`) istemciden bağımsız otomatik bulunur; listeden seçilebilir veya elle yol girilebilir. Varsayılan açık, Ayarlar → Discord'dan kapatılabilir. Discord, özel butonlarla join secret'ı aynı anda kabul etmediği için oda aktifken indirme bağlantısı RPC kartındaki büyük görsel/metin üzerinden açılır
+- **Discord Rich Presence**: Discord'da “Watching” olarak görünür; anime kapağı, bölüm bilgisi, AnimeciX indirme bağlantısı ve Discord üzerinden Birlikte İzle'ye katılma desteklenir. Oda aktifken profil kartında **Katıl** düğmesi görünür; misafir uygulaması kapalıysa bile bağlantı uygulamayı açar. Bağlantı soketi otomatik bulunur; Ayarlar'dan seçilebilir veya kapatılabilir. Oda aktifken indirme bağlantısı profil kartındaki görsel/metin alanından açılır
 - **Klipler**: Ana sayfada topluluğun paylaştığı 9:16 klipler için yatay raf; spoiler klipler bulanık/kapalı açılır, karta tıklayınca uygulama içi oynatıcıda klip aralığı oynatılır (geçmiş/ilerleme kaydı oluşturmaz)
-- **VeilzonSubs kaynağı**: K-On! OVA ve K-On!! bölümleri oynatılırken kaynak/fansub seçicide **VeilzonSubs** görünür; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı açılır. Bölümler ikinci kez açıldığında daha hızlı başlar.
+- **VeilzonSubs kaynağı**: K-On! OVA ve K-On!! bölümleri oynatılırken kaynak/fansub seçicide **VeilzonSubs** görünür; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı açılır (Ayarlar'dan VVC kopyası da seçilebilir). Bölümler ikinci kez açıldığında daha hızlı başlar.
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme; indirilen bölümler listede işaretlenir, sağ tıkla indirilebilir ve normal oynatmada yerel dosyadan öncelikli açılır
-- **Bellek toparlama**: Harici mpv oturumu kapandıktan sonra kapak ve geçici önbellek belleği toparlanır
 - **Yerel mod**: Hesap/giriş özellikleri bu derlemede kapalı; favoriler, geçmiş ve izleme ilerlemesi cihazda saklanır
 - **Akıllı kaynak seçimi**: Tau aynalarında en iyi kalite seçilir; diğer kaynaklarda ilk çalışan kullanılır. Ölü kaynak elenir, açılmayan kaynakta sonrakine geçilir; manuel kaynak seçimi vardır.
 - **Flatpak**: kendi Flatpak depomuzdan tek komutla kurulum; güncellemeler uygulama içinden denetlenir
-- **Otomatik güncelleme**: AppImage, .deb, .rpm ve Flatpak kurulumları başlatmada yeni sürümü denetler, tek tıkla günceller (yetki istenir); GitHub indirmeleri paralel parçalarla hızlandırılır
+- **Otomatik güncelleme**: AppImage, .deb, .rpm, Arch ve Flatpak kurulumları başlatmada yeni sürümü denetler, tek tıkla günceller (yetki istenir); GitHub indirmeleri paralel parçalarla hızlandırılır
 - **Kurulum sihirbazı**: bağımlılık kontrolü ve masaüstü başlatıcı kurulumu
 - **Arayüz ölçeği**: %100–%125 arası serbest değer, anında uygulanır
 - **Ayarlar**: tema, donanım hızlandırma, kısayollar, haber yazı boyu, indirme klasörü, Discord RPC, yayın takibi, masaüstü başlatıcı, veri dışa/içe aktarma, önceki yedeklere dönüş
-- **Hızlı yükleme**: HTTP/2 multiplexing ve bağlantı havuzu (keep-alive);
-  kapak görselleri paralel (3 worker) indirilir
+- **Hızlı yükleme**: Kapaklar paralel yüklenir; sayfalar ve bölümler hızlı açılır
 
 ---
 
@@ -62,10 +60,9 @@ takip edilen yapımlarda düğme onay ikonuna döner.
   açık olan bölüm sayfası da otomatik yenilenir.
 - **Ayarlar → Yayın Takibi → Uygulama Kapalıyken Bildir** açıksa hafif
   `animecix-calendar` takipçisi oturum açılışında başlar, takip edilen
-  yapımların bölüm listesini denetler ve yeni bölümleri masaüstü bildirimiyle
-  (`notify-send` veya DBus) haber verir.
+  yapımların bölüm listesini denetler ve yeni bölümleri masaüstü bildirimiyle haber verir.
 - Bildirim gönderilemezse (ekran kilitli, oturum yok, bildirim servisi kapalı)
-  kayıt `pending` kalır ve sonraki kontrollerde tekrar denenir. Aynı bölüm bir
+  bildirim sonraki kontrollerde tekrar denenir. Aynı bölüm bir
   kez bildirilir; ilk takipte geçmiş bölümler toplu bildirilmez.
 - Bir yapımı takipten çıkarmak o yapımın bekleyen bildirimlerini iptal eder.
   Ana anahtarı kapatmak veya uygulamayı kaldırmak autostart girdisini de
@@ -73,8 +70,7 @@ takip edilen yapımlarda düğme onay ikonuna döner.
 - Flatpak'ta otomatik başlatma portal desteği gerektirdiği için kapalıdır;
   uygulama açıkken bildirim çalışır.
 
-Takip verisi `~/.local/share/animecix/follow/` altında (`follows.json`,
-`ledger.json`) tutulur. Masaüstü otomatik başlatma girdisi yalnız sen
+Takip verisi uygulamanın veri klasöründe tutulur. Masaüstü otomatik başlatma girdisi yalnız sen
 açtığında yazılır: `~/.config/autostart/tr.com.animecix.calendar.desktop`.
 
 ---
@@ -95,16 +91,13 @@ gönder. Katılmak için hesap açmak gerekmez.
   bas-konuş ses taşınır. `yggstack` paketlerin içinde gelir; yardımcı
   çalışmazsa aynı yerel ağda doğrudan TCP kullanılır.
 - **Sohbet**: Oyuncu üst barındaki **Sohbet** düğmesi oda sohbetini açar.
-- **Ses**: `V` tuşunu basılı tutarak konuş. Ses 16 kHz mono PCM olarak
-  iletilir; yankı engelleme yoktur, kulaklık önerilir.
+- **Ses**: `V` tuşunu basılı tutarak konuş. Yankı engelleme yoktur; kulaklık önerilir.
 
 ---
 
 ## Ekran Görüntüleri
 
 _ekran görüntüleri her zaman güncel olmayabilir._
-
-<p align="center">
 
 <div align="center">
 
@@ -162,8 +155,8 @@ flatpak uninstall io.github.veilzon.AnimeciX
    ./AnimeciX-x86_64.AppImage
    ```
 
-AppImage tek dosyadır; sistemde GTK4 ve libadwaita varsa ek kurulum gerektirmez.
-libmpv ve bağımlılıkları paketin içinde gelir. Minimal aria2 de paket içindedir; ayrıca
+AppImage tek dosyadır; sistemde GTK4 ve libadwaita (sürüm gereksinimleri aşağıda) varsa ek kurulum gerektirmez.
+libmpv ve minimal aria2 paketin içinde gelir; ayrıca
 `aria2` kurmana gerek yoktur. Harici mpv kullanmak istersen sistemde `mpv` bulunmalıdır.
 İstersen masaüstü başlatıcısını **Ayarlar → Masaüstü Başlatıcısını Sistemime Kur** ile ekleyebilirsin.
 
@@ -178,7 +171,7 @@ libmpv ve bağımlılıkları paketin içinde gelir. Minimal aria2 de paket içi
 sudo apt install ./animecix_1.5.0.0009_amd64.deb
 ```
 
-Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0` ve `aria2`
+Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0`, `libasound2` ve `aria2`
 bağımlılıkları apt tarafından kurulur. Güncellemeler uygulama içinden yapılır;
 doğrudan `.deb` dosyasıyla kurulumda `sudo apt upgrade` bu dosyayı güncellemez.
 
@@ -189,6 +182,8 @@ doğrudan `.deb` dosyasıyla kurulumda `sudo apt upgrade` bu dosyayı güncellem
 ```bash
 sudo dnf copr enable veilzon/animecix
 sudo dnf install animecix
+
+COPR depoları güncel Fedora sürümleri için derlenir.
 ```
 
 Güncelleme:
@@ -199,7 +194,7 @@ sudo dnf upgrade animecix
 
 > `mpv` RPM Fusion deposunda bulunur. Kurulu değilse önce RPM Fusion'ı ekleyin:
 > ```bash
-> sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+> sudo dnf install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
 > ```
 
 #### Doğrudan RPM
@@ -213,7 +208,7 @@ sudo dnf upgrade animecix
 sudo dnf install ./animecix-1.5.0.0009-1.fc40.x86_64.rpm
 ```
 
-Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita` ve `aria2`
+Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita`, `alsa-lib` ve `aria2`
 bağımlılıkları dnf tarafından kurulur. Güncellemeler uygulama içinden yapılır; doğrudan `.rpm` dosyasıyla kurulumda
 `sudo dnf upgrade` bu dosyayı güncellemez. COPR kurulumunda `sudo dnf upgrade animecix`
 kullanılabilir.
@@ -246,8 +241,7 @@ sudo pacman -S animecix
 Güncelleme: Uygulama içi denetim pacman deposunu kullanır; terminalden
 `sudo pacman -Syu` de kullanılabilir.
 
-Arch paketi `mpv` bağımlılığını kullanır; bu paket gömülü oynatıcı için libmpv'yi de
-sağlar. Arch paket derlemeleri ayrı CI deposunda test edilir.
+Arch paketi `gtk4`, `libadwaita`, `mpv`, `aria2` ve `alsa-lib` bağımlılıklarını kullanır; `mpv` gömülü oynatıcı için libmpv'yi de sağlar.
 
 ### Gentoo
 
@@ -261,7 +255,7 @@ echo 'media-video/animecix ~amd64' | sudo tee /etc/portage/package.accept_keywor
 sudo emerge -av media-video/animecix
 ```
 
-Paket `~amd64` olarak işaretlidir. `mpv[libmpv]`, GTK4 ve libadwaita
+Paket `~amd64` olarak işaretlidir. `mpv[libmpv]`, GTK4, libadwaita, aria2 ve alsa-lib
 bağımlılıkları Portage tarafından kurulur.
 
 ### Sistem gereksinimleri
@@ -272,7 +266,9 @@ bağımlılıkları Portage tarafından kurulur.
   libmpv paket içinde gelir; harici mpv isteğe bağlıdır.
   `libfuse.so.2` yoksa `./AnimeciX-x86_64.AppImage --appimage-extract-and-run` kullan.
 - **.deb:** Debian 12+ / Ubuntu 24.04+; bağımlılıklar apt tarafından kurulur.
-- **.rpm:** Fedora 40+; bağımlılıklar dnf tarafından kurulur.
+- **.rpm:** Fedora 40+ (doğrudan paket); bağımlılıklar dnf tarafından kurulur.
+- **Arch:** güncel Arch Linux; bağımlılıklar pacman tarafından kurulur.
+- **Gentoo:** `~amd64`; bağımlılıklar Portage tarafından kurulur.
 
 AppImage için dağıtım paketleri:
 
@@ -301,9 +297,9 @@ paketinin sağladığı libmpv'yi kullanır.
 
 Gerekli sistem bağımlılıkları:
 
-- **Debian/Ubuntu:** `sudo apt install libgtk-4-dev libadwaita-1-dev mpv libmpv-dev pkg-config build-essential cmake libclang-dev`
-- **Fedora:** `sudo dnf install gtk4-devel libadwaita-devel mpv mpv-libs-devel pkgconf-pkg-config gcc-c++ make cmake clang-devel`
-- **Arch:** `sudo pacman -S gtk4 libadwaita mpv pkgconf base-devel cmake clang`
+- **Debian/Ubuntu:** `sudo apt install libgtk-4-dev libadwaita-1-dev libasound2-dev mpv libmpv-dev pkg-config build-essential cmake libclang-dev`
+- **Fedora:** `sudo dnf install gtk4-devel libadwaita-devel alsa-lib-devel mpv mpv-libs-devel pkgconf-pkg-config gcc-c++ make cmake clang-devel`
+- **Arch:** `sudo pacman -S gtk4 libadwaita alsa-lib mpv pkgconf base-devel cmake clang`
 
 Testleri çalıştırmak için ayrıca `ffmpeg`, `xvfb` ve `xauth` gerekir.
 
@@ -322,7 +318,7 @@ Release derlemesi CI ile aynı şekilde `cargo build --release --locked` ile yap
 
 ## Güncelleme
 
-Uygulama AppImage, .deb, .rpm ve Flatpak kurulumlarında başlangıçta yeni sürümü denetler:
+Uygulama AppImage, .deb, .rpm, Arch ve Flatpak kurulumlarında başlangıçta yeni sürümü denetler:
 
 - **Otomatik:** *Ayarlar → Güncelleme → Otomatik Güncelleme* açıkken yeni sürüm bulunursa
   onay kutusu çıkar; “Güncelle ve Yeniden Başlat” deyince indirir, kurar ve uygulamayı yeniden başlatır.
@@ -335,7 +331,7 @@ Uygulama AppImage, .deb, .rpm ve Flatpak kurulumlarında başlangıçta yeni sü
   başlangıçta bildirir.
 - **Paralel indirme:** Güncelleme dosyaları birden çok bağlantıyla indirilir;
   sunucu desteklemezse tek bağlantıya düşülür.
-Kaynaktan derlenen sürümde otomatik güncelleme devre dışıdır.
+Elle `cargo build` ile derlenen sürümde otomatik güncelleme devre dışıdır.
 
 ---
 
@@ -360,11 +356,11 @@ Sürüm hazırlığı:
 3. Tag’i oluştur ve gönder:
 
    ```bash
-   git tag -a vX.Y.Z -m "AnimeciX vX.Y.Z"
-   git push origin main vX.Y.Z
+   git tag -a vX.Y.Z.W -m "AnimeciX vX.Y.Z.W"
+   git push origin main vX.Y.Z.W
    ```
 
-   Tag adı `VERSION` dosyasındaki değerle birebir aynı olmalıdır; Cargo sürümü
+   Tag adı `VERSION` dosyasındaki değerle birebir aynı olmalıdır; README'deki sürüm bağlantılarını da güncelleyin. Cargo sürümü
    yalnız ilk üç parçayı taşır. COPR derlemesi için
    `packaging/rpm/animecix.spec` içindeki `Version` alanını da aynı değere
    getirin.
@@ -379,7 +375,7 @@ Sürüm hazırlığı:
 5. Taslak release’i kontrol edip yayınla:
 
    ```bash
-   gh release edit vX.Y.Z --draft=false --latest
+   gh release edit vX.Y.Z.W --draft=false --latest
    ```
 
    `.github/workflows/package.yml` yayınlanan release’e deb/rpm paketlerini ekler.
@@ -398,7 +394,11 @@ Geliştirme, test ve hata ayıklama için kullanılabilecek değişkenler:
 | `ANIMECIX_SMOKE_HOLD=5` | `--player-smoke` testinde videoyu 5 sn tutar; normal oynatıcıda kontrollerin otomatik gizlenmesini engeller. |
 | `ANIMECIX_SMOKE_THEME=bordo` | `--player-smoke` teması: `koyu`, `bordo`, `orman`, `lacivert`, `mor`, `aurora`, `gunbatimi`, `neon`. |
 | `ANIMECIX_SMOKE_HWDEC=auto` | `--player-smoke` donanım decode modu: `off` (varsayılan) veya `auto`. |
-| `ANIMECIX_FAKE_INSTALL_KIND=deb` | Yalnız debug derlemede güncelleme akışındaki kurulum türünü taklit eder (`deb`, `rpm`, `arch` veya `appimage`). |
+| `ANIMECIX_SMOKE_UPSCALE=hafif` | `--player-smoke` görüntü iyileştirme modu. |
+| `ANIMECIX_SMOKE_SPEED=2` | `--player-smoke` oynatma hızı. |
+| `ANIMECIX_SMOKE_PATIENCE=60` | `--player-smoke` kaynak sabrı (sn). |
+| `ANIMECIX_SMOKE_EPISODE_COUNT=3` | `--player-smoke` bölüm çekmecesi deneyi. |
+| `ANIMECIX_FAKE_INSTALL_KIND=deb` | Yalnız debug derlemede güncelleme akışındaki kurulum türünü taklit eder (`deb`, `rpm`, `arch`, `gentoo` veya `appimage`). |
 | `ANIMECIX_FAKE_PKG_VERSION=1.2.3` | Yalnız debug derlemede kurulu paket sürümünü taklit eder. |
 | `ANIMECIX_VAULT_URL=...` | İntro/outro kasa adresini geçici olarak değiştirir. |
 | `ANIMECIX_VAULT_KEY` | Derleme anında gömülen 64 hex’lik kasa anahtarı; çalışma anında okunmaz. |
@@ -464,7 +464,6 @@ Başlıca veriler şurada tutulur:
 ~/.local/share/animecix/downloads.json    # indirme kuyruğu
 ~/.local/share/animecix/follow/           # yayın takibi listesi ve bildirim defteri
 ~/.local/share/animecix/backups/          # son 5 otomatik yedek
-~/.local/share/animecix/restart.log       # güncelleme sonrası yeniden başlatma günlüğü
 ~/.cache/animecix/                        # API ve kapak önbelleği
 ~/.cache/animecix/updates/                # indirilen güncelleme paketleri
 ```
@@ -472,8 +471,7 @@ Başlıca veriler şurada tutulur:
 ### Yedekleme ve geri yükleme
 
 **Ayarlar → Veri Yönetimi → Verileri Dışa Aktar** ile ayarlar, izleme verileri
-ve yayın takibi tek bir JSON dosyasına yedeklenir. Gizli alanlar
-(`cf_clearance`, `official_skip_secret`) ve cihaza özel yollar yedeğe girmez.
+ve yayın takibi tek bir JSON dosyasına yedeklenir. Özel anahtar alanları ve cihaza özel yollar yedeğe girmez.
 
 **Verileri İçe Aktar** ile bir yedek seçilir; özetin ardından **Tam Geri Yükle**
 veya **Birleştir** seçilebilir. Her iki modda önce mevcut durum otomatik
@@ -492,26 +490,16 @@ komutu terminalde gösterilir.
 
 ## Performans
 
-Uygulama, ağ gecikmesini azaltmak için aşağıdaki teknikleri kullanır:
-
-- **HTTP/2 multiplexing**: Tek TCP/TLS bağlantısı üzerinden çoklu eşzamanlı akış; özellikle
-  ana sayfadaki onlarca kapak görselini sıraya sokmadan paralel getirir.
-- **Bağlantı havuzu & keep-alive**: Boşta bağlantılar 20 sn boyunca sıcak tutulur
-  (`pool_idle_timeout`), böylece her istekte tekrar TLS el sıkışması yapılmaz.
-- **Paralel kapak indirme**: 3 worker ile kapaklar eşzamanlı çekilir (diskte 7 gün önbellekli).
-- **Kapak belleği**: LRU 16 MB / 128 doku; gizli sayfalarda doku referansları bırakılır.
-- **API önbelleği**: Süresi dolmuş kayıt yenilenirken ağ hatası olursa son önbellek
-  kullanılır; çevrimdışıyken eski veri gösterilebilir.
-
-> Geliştiriciler: `ANIMECIX_BENCH=1 ./target/release/animecix` ile her isteğin süresini
-> stderr'a loglayabilir (davranışı etkilemez).
+- Kapaklar paralel yüklenir; ana sayfa ve bölümler hızlı açılır.
+- Görüntüler cihazda önbelleğe alınır; sayfa değiştirdiğinde tekrar indirilmez.
+- Ağ kesintisinde son görünen veriler gösterilebilir.
 
 ---
 
 ## Resmi İntro/Outro Verisi
 
 AnimeciX, intro ve outro süreleri ile açılış/kapanış şarkı bilgilerini
-AnimeciX'in resmi video altyapısından alır; sonuç 6 saat önbelleğe alınır.
+AnimeciX'in resmi video altyapısından alır.
 Gömülü oynatıcıda plan video başladıktan sonra arka planda çözülür; harici mpv
 yolunda video açılmadan önce çözülür.
 
