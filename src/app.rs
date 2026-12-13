@@ -6057,7 +6057,7 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
         return Some((
             "Yenilikler (v1.5.0.0008)",
             vec![
-                "VeilzonSubs VVC oynatma ayarı: Ayarlar'dan açılabilir (varsayılan kapalı); gömülü oynatıcıda bölümler VVC yolundan açılır, dosya yoksa HEVC'e düşülür.",
+                "VeilzonSubs VVC oynatma ayarı: Ayarlar'dan açılabilir (varsayılan kapalı); gömülü oynatıcıda bölümler VVC kalitesiyle açılır, dosya yoksa normal kaliteye düşülür.",
             ],
         ));
     }
@@ -6065,9 +6065,8 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
         return Some((
             "Yenilikler (v1.5.0.0007)",
             vec![
-                "VeilzonSubs otomatik warm: oynatma isteğinde worker'a `/warm` gönderilir; dosya R2 hot cache'e alınır, sonraki oynatma/seek R2 üzerinden hızlanır.",
-                "Client warm token'ı AppImage/deb/rpm/Arch paketlerine gömülü; son kullanıcı ayar yapmaz. Admin token istemciye gömülmez.",
-                "Erken EOF artık normal bitiş sayılmıyor; aynı kaynak kaldığı konumdan bir kez yeniden denenir, olmazsa yedek kaynağa geçilir.",
+                "VeilzonSubs hızlı açılış: bölümler ikinci kez açıldığında ve sararken daha hızlı başlar.",
+                "Yayın koparsa oynatıcı o bölümü bitmiş saymaz; kaldığı yerden bir kez daha dener, olmazsa yedek kaynağa geçer.",
             ],
         ));
     }
@@ -6075,14 +6074,13 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
         return Some((
             "Yenilikler (v1.5.0.0006)",
             vec![
-                "VeilzonSubs bucket klasör yolu: `K-On!/S2-xx.mkv`; S02E03 dahil bölümlerin 404 sorunu düzeltildi.",
-                "VeilzonSubs yeni adres: veilzonsubs.yasar-123-sevda.workers.dev; eski adres geriye dönük tanınır.",
+                "VeilzonSubs: Bazı bölümlerin açılmaması düzeltildi (S02E03 dahil).",
+                "VeilzonSubs yeni adrese geçti; eski bağlantılar da çalışmaya devam ediyor.",
                 "VeilzonSubs MKV chapter'larından intro/outro atlama; isimli ve konumsal chapter eşlemesi hem gömülü hem harici oynatıcıda çalışır.",
                 "Offline skip: indirilen MKV'de chapter'lar dosyayla gelir; chapter'sız indirmelerde API planı arka planda kaydedilir.",
                 "Yerel oynatma artık skip planı için ağ beklemez; çevrimdışı açılışta 5-30 saniyelik gecikme kaldırıldı.",
                 "İndirilenler: silme sonrası klasör açık/kapalı durumu ve arama metni korunur.",
                 "İndirilenler: seçim modu, tümünü seçme, toplu silme ve silme sırasında spinner eklendi; tamamlanan videolar da diskten silinir.",
-                "Sürüm biçimi dört parçalı 1.5.0.0006 olarak güncellendi.",
             ],
         ));
     }
@@ -6098,7 +6096,7 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
                 "İndirme: 1080p isteği sessizce 720p'ye düşmüyor; kalite doğrulanamazsa net hata veriliyor ve yanlış kalite etiketi yazılmıyor.",
                 "VeilzonSubs indirme: K-On OVA 1080p MKV doğrudan indiriliyor; kaynak indirme listesinde görünüyor, kalite ölçümü atlanıyor.",
                 "Kaynak seçici: VeilzonSubs için 5 yıldız yerine 'Yeni' etiketi ve istemciye özel kaynak açıklaması gösteriliyor.",
-                "Sürüm altyapısı: 1.5.0'dan sonraki sürümler dört parçalı (1.5.0.0006) olacak.",
+
             ],
         )),
         "1.4.9" => Some((
@@ -6479,7 +6477,7 @@ mod decide_retry_tests {
         assert!(items.iter().any(|i| i.contains("chapter")));
         let (title, items) = super::changelog_items("1.5.0.0007").expect("1.5.0.0007 notları");
         assert!(title.contains("1.5.0.0007"));
-        assert!(items.iter().any(|i| i.contains("warm")));
+        assert!(items.iter().any(|i| i.contains("hızlı açılış")));
     }
 
     #[test]

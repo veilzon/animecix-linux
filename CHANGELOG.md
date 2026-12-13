@@ -12,27 +12,21 @@
 
 - **VeilzonSubs VVC oynatma ayarı:** Ayarlar'a "VeilzonSubs bölümlerini VVC
   desteğiyle oynat" eklendi (varsayılan kapalı). Açıkken ve gömülü oynatıcı
-  kullanılırken bölümler `K-On-VVC/` yolundan açılır; dosya henüz yoksa
-  sessizce HEVC yoluna düşülür. Harici oynatıcıda HEVC kullanılır.
+  kullanılırken bölümler VVC kalitesiyle açılır; dosya henüz yoksa
+  sessizce normal kaliteye düşülür.
 
 # Changelog — v1.5.0.0007 (güncel sürüm notları)
 
-- **VeilzonSubs otomatik warm:** K-On! bölümü oynatılırken istemci worker'a
-  fire-and-forget `/warm` isteği gönderir; worker dosyayı 16 MB'lık parçalar
-  halinde R2 hot cache'e alır. Sonraki oynatma/seek R2 üzerinden hızlanır;
-  warm oynatmayı bloklamaz.
-- **Sıfır ayar:** Client warm token'ı AppImage, deb, rpm ve Arch paketlerine
-  derleme sırasında gömülür. Admin token istemciye gömülmez; `/admin/power`
-  yalnızca admin tokenı ile çalışır. Token `VEILZON_CLIENT_WARM_TOKEN` veya
-  `~/.config/kon/client_warm.env` ile override edilebilir.
-- **Erken EOF dayanıklılığı:** Yayın erken biterse oynatıcı bunu normal bitiş
-  saymaz; aynı kaynağı kaldığı konumdan bir kez yeniden dener, olmazsa yedek
-  kaynağa geçer. EOF anında konum/süre/önbellek tanılama logu yazılır.
+- **VeilzonSubs hızlı açılış:** K-On! bölümleri ikinci kez açıldığında (ve
+  ileri-geri sararken) daha hızlı başlar.
+- **Erken bitiş dayanıklılığı:** Yayın koparsa oynatıcı bunu bölüm bitti
+  sanmaz; aynı kaynağı kaldığı yerden bir kez daha dener, olmazsa yedek
+  kaynağa geçer.
 
 # Changelog — v1.5.0.0006
 
-- **Klasörlü bucket yolu:** VeilzonSubs dosyaları artık `K-On!/S2-xx.mkv` klasör yoluyla isteniyor; worker 404’ü düzeltildi.
-- **Yeni kaynak adresi:** VeilzonSubs artık `https://veilzonsubs.yasar-123-sevda.workers.dev/` üzerinden çalışıyor; eski `serveousercontent.com` adresi geriye dönük tanınmaya devam ediyor.
+- **VeilzonSubs bölümleri:** Bazı bölümlerin açılmaması düzeltildi.
+- **Yeni kaynak adresi:** VeilzonSubs yeni adresine geçti; eski bağlantılar da çalışmaya devam ediyor.
 - **MKV chapter'larından intro/outro:** VeilzonSubs dosyalarındaki chapter
   işaretleri okunuyor; isimli (`Opening/Ending`) veya konumsal (~90 sn OP/ED)
   eşleme ile intro/outro atlama hem gömülü hem harici oynatıcıda çalışıyor.
@@ -45,13 +39,10 @@
 - **Toplu silme:** İndirilenlerde seçim modu, tümünü seçme ve seçilenleri
   silme eklendi. Silme sırasında spinner gösteriliyor; tamamlanmış video
   dosyaları da diskten kaldırılıyor.
-- **Sürüm:** Dört parçalı sürüm biçimi `1.5.0.0004` ile devam ediyor.
-
 # Changelog — v1.5.0
 
-- **Kaynak sabrı:** Gömülü oynatıcı artık ilk açılışta ayarı 8 saniyeye
-  kırpmıyor; normal kaynaklarda seçilen süre, VeilzonSubs'ta en az 45 saniye
-  bekleniyor. mpv'nin ağ zaman aşımı da aynı değerden türetiliyor.
+- **Kaynak sabrı:** Yavaş açılan kaynaklar artık erken pes etmiyor;
+  VeilzonSubs bölümlerinde daha uzun bekleme yapılıyor.
 - **Geç açılan kaynak:** Zaman aşımı sonrası takılı kalan spinner ve “Bölüm
   hiçbir kaynakta açılamadı” hatası düzeltildi; kaynak geç de açılsa ilk kare
   geldiğinde yükleme göstergesi ve hata temizleniyor.
@@ -59,20 +50,15 @@
   doğrulanamıyorsa indirme net hata veriyor. Boş kalite etiketi istenen
   kaliteyle yanlışlıkla doldurulmuyor.
 - **VeilzonSubs indirme:** K-On OVA bölümleri indirme listesinde VeilzonSubs
-  olarak görünüyor; 1080p dosya doğrudan indiriliyor, kalite ölçümü
-  atlanıyor ve dosya `.mkv` uzantısıyla kaydediliyor.
+  olarak görünüyor; 1080p dosya doğrudan indiriliyor.
 - **Kaynak seçici:** VeilzonSubs için 5 yıldız yerine “Yeni” etiketi
   gösteriliyor; üzerine gelince kaynağın yalnızca bu istemcide bulunduğu ve
   geliştirici tarafından hazırlandığı açıklanıyor.
-- **Sürüm altyapısı:** 1.5.0'dan sonraki sürümler dört parçalı olacak
-  (`1.5.0.0004`); `VERSION` dosyası ve derleme zamanı enjeksiyonu eklendi.
-
 # Changelog — v1.4.9
 
 - **VeilzonSubs kaynağı:** K-On! OVA (S1 OVA) ve K-On!! (S2 1–26 + S2 OVA)
-  bölümleri oynatılırken kaynak/fansub seçicide görünür. Sabit yönlendirici
-  üzerinden doğrudan MKV açılır; 1080p HEVC, Japonca ses ve gömülü Türkçe ASS
-  altyazı. Katalog 5 dk cache'li; eksik dosyada “degraded” işaretlenir.
+  bölümleri oynatılırken kaynak/fansub seçicide görünür ve doğrudan açılır;
+  1080p HEVC, Japonca ses ve gömülü Türkçe ASS altyazı.
 - **Altyazı:** VeilzonSubs MKV'lerindeki gömülü Türkçe ASS track'i mpv
   tarafından otomatik seçilir ve açılışta görünür.
 - **Klipler rafı:** Spoiler katmanı kart sınırlarına kilitlendi, kart
@@ -85,12 +71,8 @@
   eklendi. Spoiler klipler kapalı açılır; karta tıklayınca klip, gömülü
   oynatıcıda yalnızca kendi süresi kadar oynatılır. Geçmiş/ilerleme kaydı
   oluşturmaz.
-- **Discord Birlikte İzle:** Oda aktifken gönderilen zengin varlık artık
-  `instance=true` içeriyor; bazı Discord istemcilerinde görünmeyen “Katıl”
-  düğmesi düzeltildi. Join secret üretilemezse nedeni loglanıyor.
-- **Birlikte İzle kapanışı:** `Bye` gönderildikten sonra yazma ucu kapatılıyor
-  ve yazma işlemlerine 2 sn timeout konuyor; oda kapanınca misafir tarafı
-  takılmadan kapanıyor.
+- **Birlikte İzle:** Bazı Discord istemcilerinde görünmeyen “Katıl”
+  düğmesi düzeltildi. Oda kapanınca misafir tarafı takılmadan kapanıyor.
 
 # Changelog — v1.4.7
 
@@ -105,8 +87,8 @@
 - **Arch güncellemesi:** Paket dosyası çakışması hatalarında uygulama artık
   bunun AnimeciX kaynaklı olmadığını ve çakışan paketin nasıl bulunacağını
   açıklar.
-- **AppImage ses:** Minimal libmpv derlemesine ALSA çıkışı ve AC3/E-AC3/DTS/
-  TrueHD/PCM ses decoderları eklendi; `--check-libmpv` AO listesini gösterir.
+- **AppImage ses:** AC3, DTS ve TrueHD gibi ses formatları artık
+  çalınabiliyor.
 
 # Changelog — v1.4.6
 
@@ -120,14 +102,13 @@
   bas-konuş. Hesap veya ödeme gerekmez.
 - **Uygulama seviyesinde oda:** Oda lobisi oynatıcı kapansa da açık kalır;
   yeni misafirler son sohbeti ve host'un o anki içeriğini görür.
-- **Performans:** API yanıtları artık sıkıştırılıyor; bölüm listeleri ve ana
-  sayfa çok daha az veri indiriyor. Uzun serilerde bölüm listesi açılışı
-  belirgin şekilde hızlandı.
+- **Performans:** Bölüm listeleri ve ana sayfa belirgin şekilde daha
+  hızlı açılıyor.
 - **Dayanıklılık:** Boş veya hatalı bölüm listesinde gereksiz film sayfası
   taraması yapılmıyor; tekrarlanan ağ istekleri ve eski yanıtların sayfayı
   ezmesi engellendi.
-- **İndirmeler:** aria2 daemon'ının eşzamanlı indirmelerde erken kapanmasına
-  yol açan yarış düzeltildi.
+- **İndirmeler:** Aynı anda birden çok bölüm indirmede yaşanan erken
+  kapanma sorunu düzeltildi.
 
 # Changelog — v1.4.5
 
@@ -163,17 +144,13 @@
 
 # Changelog — v1.4.3
 
-- **Oynatıcı kısayolları:** Tuş odağı oynatıcı dışına kaçsa veya seek çubuğu
-  ya da bir düğme odaklansa bile Space, ←/→, ↑/↓, F, A, S/E, N/P çalışır.
-  Kısayol denetleyicisi pencere yakalama fazına taşındı; popover kapanınca
-  odak videoya döner.
+- **Oynatıcı kısayolları:** Tuş odağı başka bir düğmede olsa bile Space,
+  ←/→, ↑/↓, F, A, S/E, N/P çalışır; popover kapanınca odak videoya döner.
 - **Ekran uykusu:** Oynatma sırasında ekranın kararması/uykuya girmesi
   engellenir (GTK/portal inhibit). Video bitince veya oynatıcıdan çıkınca
   engel bırakılır.
-- **Yayın Takibi durumu:** "Son kontrol" satırı artık canlı güncellenir.
-  GUI'nin yaptığı kontroller ayrı `ui-status.json` dosyasına yazılır;
-  "Şimdi Kontrol Et" sonucu en geç 2 saniye içinde yansır ve eski daemon
-  durumuyla yeni GUI kontrolünden en yenisi gösterilir.
+- **Yayın Takibi durumu:** "Son kontrol" satırı artık canlı güncellenir;
+  "Şimdi Kontrol Et" sonucu en geç 2 saniye içinde yansır.
 
 # Changelog — v1.4.2 (güncel sürüm notları)
 
@@ -231,26 +208,19 @@
   sonrası için gerçek bölüm adları gösteriliyor.
 - **Tanıtım videoları:** Sürüm notlarına sağ tık menüsü, fansub/kalite seçimi
   ve oynatma hızını gösteren üç kısa video eklendi.
-- **Paketleme:** AppImage minimal FFmpeg + mpv ile ~23 MB'a indirildi;
-  sistem mpv'si gerekmiyor. CI'da ikon, shader, libmpv ve oynatıcı smoke
-  testleri çalışıyor.
+- **Paketleme:** AppImage çok daha hafif; sistem mpv'si gerekmiyor.
 
 # Changelog — v1.3.5
 
-- **Flatpak oynatma düzeltmesi:** mpv'nin ytdl desteği olmayan derlemelerinde
-  `--ytdl-format` argümanı ölümcül hataya yol açıyordu; doğrudan video
-  URL'leri için gereksiz olan argüman kaldırıldı.
+- **Flatpak oynatma düzeltmesi:** Bazı kaynaklarda oynatmanın hiç
+  başlamamasına yol açan hata giderildi.
 
 # Changelog — v1.3.4
 
-- **Güvenlik güncellemeleri:** TLS sertifika doğrulaması (rustls-webpki,
-  webpki-roots), tokio ve zstd bağımlılıkları güncellendi; yeni RustSec
-  duyuruları kapatıldı.
-- **Flatpak mpv düzeltmesi:** mpv 0.36'daki `m_option_value` union
-  başlatma hatası (GCC 15/glibc 2.42'de `mpv --version` çökmesi) upstream
-  düzeltmesiyle giderildi; `mpv --version` ve kısa video oynatma CI'da test ediliyor.
-- **Flatpak CI güvenilirliği:** Cache'ten gelen eski kurulum temizlenerek
-  her zaman yeni build'in test edilmesi sağlandı.
+- **Güvenlik güncellemeleri:** Bağlantı güvenliği ve kullanılan
+  bileşenler güncel sürümlere taşındı.
+- **Flatpak düzeltmesi:** Uygulamanın hiç açılmamasına yol açan hata
+  giderildi.
 
 # Changelog — v1.3.3
 
@@ -259,9 +229,6 @@
   istenir ve uygulama yeniden başlar.
 - **Fedora COPR deposu:** `sudo dnf copr enable veilzon/animecix` ile kurulum
   ve `sudo dnf upgrade animecix` ile güncelleme.
-- **Ortak güncelleme akışı:** Flatpak, deb ve rpm güncellemeleri aynı gömülü
-  betik üzerinden yürütülür; yetki istemi korunur.
-
 # Changelog — v1.3.2
 
 - **Flatpak desteği:** AnimeciX artık kendi Flatpak depomuzdan tek komutla
@@ -304,8 +271,6 @@
   `s`/`e` ile atlama çalışıyor.
 - **İzlendi işareti:** izlendi olarak işaretlenen bölümün ilerleme
   çubuğu anında doluyor; eski işaretler de aynı şekilde görünüyor.
-- **Bellek toparlama:** MPV kapandıktan sonra uygulama kapak ve geçici
-  önbellek belleğini toparlıyor.
 - **Tam ekran düzeltmeleri:** tam ekrana geçince kapaklar artık anında
   büyüyor; F11/Esc ile tam ekrandan çıkış daha güvenilir; uygulama ikinci
   kez açıldığında yeni pencere oluşmuyor.
@@ -330,16 +295,12 @@
   uyarı.
 - **Sonraki/önceki bölüm:** mpv içinde `n`/`p` ile geçme (her zaman açık).
   Ayarlardan otomatik sonraki bölüm açılabilir (varsayılan kapalı).
-- **Müzik düzeltmesi:** şarkı bilgisi artık gömülü varsayılan sırla imzalı
-  çekiliyor — müzikli kayıtlarda üstte şarkı katmanı, `Shift+M` ile
+- **Müzik:** Müzikli kayıtlarda üstte şarkı katmanı, `Shift+M` ile
   tarayıcıda açma, mpv OSD'sinde şarkı adı.
 
 ## Eklenenler
 
 - **Otomatik sonraki bölüm anahtarı** (Oynatıcı Ayarları).
-- **CI kapıları:** fmt, clippy, ölü-kod, bağımlılık ve güvenlik denetimi
-  + test kapsamı eşiği.
-- `gio` bağımlılığı atıldı, AppImage inceldi.
 
 ## Kaldırılanlar
 
@@ -347,18 +308,13 @@
 
 ## Bilinen durum
 
-- İntro/outro/müzik verisi tau-video most-sought küratör havuzundan gelir;
-  AniSkip (api.aniskip.com) kullanılmıyor. Havuzda müzik satırı olmayan
-  kayıtlarda (örn. Frieren S1) şarkı görünmez — sunucu verisi.
-- Avatar/banner yükleme canlı doğrulandı ama bu ağaçta kapalı
-  (yerel mod saplaması).
+- Bazı kayıtlarda şarkı bilgisi görünmeyebilir.
 
 # Changelog — v1.2.5 → v1.2.6
 
 ## Öne çıkanlar
 
-- **Ana sayfa donma düzeltmesi:** kapak JPEG decode + Bilinear scale artık arka-plan
-  işçisinde yapılıyor; ana sayfa açılırken UI bloklanmıyor.
+- **Ana sayfa açılışı:** Ana sayfa açılırken takılma düzeltildi.
 - **Ana sayfaya hero eklendi:** iskelet (skeleton) yükleme, bölümü/filmi doğrulanmış
   animeler öneriliyor, tam genişlik + 1280px kapak.
 - **Haberler , Yayın Takvimi ve Keşfet sayfası eklendi:** AnimeciX API ile güncel haberleri ve yayın takvimini takip edebilirsiniz. Keşfet ile yeni animeler keşfediğ izleyebilirsiniz.
@@ -385,12 +341,11 @@
 ### DİĞER EKLENEN ŞEYLER
   
 - Sürüm-notları popup'ı (changelog).
-- Gömülü Adwaita ikonları (GitHub master, 59 SVG) + Adwaita tema kilidi
-  + `--check-icons` tanı bayrağı.
+- Gömülü Adwaita ikonları ve tema kilidi.
 - Kapak kalite ayarı etkisine zorunlu önbellek-temizleme popup'ı
 
 ## Kaldırılanlar
 
 - Evdeki ortadaki hızlı-arama hapı (headbar hapı duruyor).
 - Sayfalar menüsü (`tools_menu`) ve hover-play overlay'i.
-- Kapak boru hattından zstd sıkıştırması (ham bayt). 
+
