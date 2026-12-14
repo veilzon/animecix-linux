@@ -1,10 +1,4 @@
-/* === Odak halkaları (yalnız düğmeler; kapsayıcılara taşmasın) === */
-                button:focus-visible {
-                    outline: 2px solid alpha(@accent_color, 0.85);
-                    outline-offset: 2px;
-                }
-
-                /* === FlowBoxChild Temizliği (Çift arka plan engelleme) === */
+/* === FlowBoxChild Temizliği (Çift arka plan engelleme) === */
                 flowboxchild {
                     padding: 0;
                     margin: 0;

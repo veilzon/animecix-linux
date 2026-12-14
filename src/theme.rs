@@ -132,14 +132,30 @@ pub fn animations_enabled() -> bool {
 }
 
 /// Tema CSS'i. Bilinmeyen id → koyu (güvenli varsayılan).
+static KEYBOARD_FOCUS_RING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Klavye odak halkası ayarı (varsayılan kapalı). `apply_theme`
+/// çağrılmadan önce ayarlar yüklenince/ kaydedilince güncellenir.
+pub fn set_keyboard_focus_ring(enabled: bool) {
+    KEYBOARD_FOCUS_RING.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn theme_css(theme_id: &str) -> String {
+    theme_css_inner(
+        theme_id,
+        KEYBOARD_FOCUS_RING.load(std::sync::atomic::Ordering::Relaxed),
+    )
+}
+
+fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
     let id = if THEMES.iter().any(|(i, _)| *i == theme_id) {
         theme_id
     } else {
         DEFAULT_THEME
     };
     let p = palette(id);
-    format!(
+    let mut css = format!(
         "window {{ background-color: {base}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); }}\n\
          @define-color accent_bg_color {a};\n\
@@ -176,7 +192,14 @@ pub fn theme_css(theme_id: &str) -> String {
         fg = p.on_accent,
         r = p.row_tint,
         hb = p.base,
-    )
+    );
+    if focus_enabled {
+        css.push_str(
+            "button:focus-visible { outline: 2px solid alpha(@accent_color, 0.85); \
+             outline-offset: 2px; }\n",
+        );
+    }
+    css
 }
 
 /// Tek kalıcı provider ile temayı uygular (birikim yok; ana thread).
@@ -333,6 +356,12 @@ mod tests {
             let ratio = (la.max(lb) + 0.05) / (la.min(lb) + 0.05);
             assert!(ratio >= 3.0, "{id}: accent/base kontrastı {ratio:.2} < 3.0");
         }
+    }
+
+    #[test]
+    fn focus_ring_rule_only_when_enabled() {
+        assert!(!theme_css_inner("koyu", false).contains("button:focus-visible"));
+        assert!(theme_css_inner("koyu", true).contains("button:focus-visible"));
     }
 
     #[test]

@@ -676,6 +676,13 @@ impl SettingsView {
             settings.show_home_hero,
         );
         view_group.add(&hero_row);
+
+        let (focus_row, focus_sw) = crate::ui::components::switch_row(
+            "Klavye Odak Halkası",
+            "Klavye ile gezinirken odaklanan düğmenin etrafında halka gösterir",
+            settings.keyboard_focus_ring,
+        );
+        view_group.add(&focus_row);
         root.append(&view_group);
 
         let common_group = adw::PreferencesGroup::new();
@@ -1187,6 +1194,7 @@ impl SettingsView {
             let nf_r = news_font_row.clone();
             let theme_r = theme_row.clone();
             let hero_r = hero_sw.clone();
+            let focus_r = focus_sw.clone();
             let fs_r = fs_sw.clone();
             let emb_r = embed_sw.clone();
             let esb_r = embed_skip_sw.clone();
@@ -1239,6 +1247,7 @@ impl SettingsView {
                     .map(|(id, _)| id.to_string())
                     .unwrap_or_else(|| crate::theme::DEFAULT_THEME.to_string());
                 updated.show_home_hero = hero_r.is_active();
+                updated.keyboard_focus_ring = focus_r.is_active();
                 updated.auto_fullscreen = fs_r.is_active();
                 updated.embedded_player = emb_r.is_active();
                 updated.embedded_skip_button = esb_r.is_active();
@@ -1316,6 +1325,8 @@ impl SettingsView {
         theme_row.connect_selected_notify(move |_| sa_theme());
         let sa_hero = save_all.clone();
         hero_sw.connect_active_notify(move |_| sa_hero());
+        let sa_focus = save_all.clone();
+        focus_sw.connect_active_notify(move |_| sa_focus());
         let sa4 = save_all.clone();
         fs_sw.connect_active_notify(move |_| sa4());
         let sa_emb = save_all.clone();

@@ -921,6 +921,7 @@ impl App {
 
         app_inst.chain_signals();
         app_inst.apply_ui_scale();
+        crate::theme::set_keyboard_focus_ring(app_inst.settings.borrow().keyboard_focus_ring);
         crate::theme::apply_theme(&app_inst.window, &app_inst.settings.borrow().theme);
         app_inst.wire_room_ui();
         {
@@ -1858,6 +1859,7 @@ impl App {
             move |new_s| {
                 this.client.save_settings(&new_s);
                 *this.settings.borrow_mut() = new_s.clone();
+                crate::theme::set_keyboard_focus_ring(new_s.keyboard_focus_ring);
                 crate::theme::apply_theme(&this.window, &new_s.theme);
                 this.client.set_welcome_seen(true);
                 this.page_history.borrow_mut().clear();
@@ -3103,6 +3105,7 @@ impl App {
                         .set_max_parallel(new_s.max_parallel_downloads as usize);
                 }
                 this_save.apply_ui_scale();
+                crate::theme::set_keyboard_focus_ring(new_s.keyboard_focus_ring);
                 crate::theme::apply_theme(&this_save.window, &new_s.theme);
                 if new_s.show_home_hero != old_s.show_home_hero {
                     this_save.home_dirty.set(true);
@@ -3212,6 +3215,7 @@ impl App {
                 let defaults = crate::api::Settings::default();
                 *this_wipe.settings.borrow_mut() = defaults.clone();
                 this_wipe.client.set_cf_clearance(&defaults.cf_clearance);
+                crate::theme::set_keyboard_focus_ring(defaults.keyboard_focus_ring);
                 crate::theme::apply_theme(&this_wipe.window, &defaults.theme);
                 this_wipe.apply_ui_scale();
                 this_wipe

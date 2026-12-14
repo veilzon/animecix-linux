@@ -1075,6 +1075,9 @@ pub struct Settings {
     /// Oynatma öncesi kalite sorulsun (varsayılan kapalı; indirmeden bağımsız).
     #[serde(default)]
     pub play_ask_quality: bool,
+    /// Klavye odağı halkası (varsayılan kapalı).
+    #[serde(default)]
+    pub keyboard_focus_ring: bool,
     /// VeilzonSubs bölümlerini VVC dosyalarıyla oynat (varsayılan kapalı;
     /// yalnızca gömülü oynatıcıda; dosya yoksa HEVC'e düşülür).
     #[serde(default)]
@@ -1596,6 +1599,7 @@ impl Default for Settings {
             show_music_hint: true,
             show_intro_hint: true,
             play_ask_quality: false,
+            keyboard_focus_ring: false,
             veilzonsubs_vvc: false,
             auto_next: false,
             auto_skip_outro: false,
@@ -5921,6 +5925,7 @@ mod tests {
             "oynatma kalite sorusu varsayılan kapalı"
         );
         assert!(!old.veilzonsubs_vvc, "VVC varsayılan kapalı");
+        assert!(!old.keyboard_focus_ring, "odak halkası varsayılan kapalı");
         let mut s = Settings::default();
         s.theme = "bordo".into();
         s.show_music_hint = false;
