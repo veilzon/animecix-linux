@@ -1040,6 +1040,9 @@ pub struct Settings {
     pub seen_remove_hint: bool,
     #[serde(default)]
     pub default_fansub_template: Option<i64>,
+    /// Hatırlanan otomatik çevirinin görünen adı (boşsa yalnız kimlik saklanır).
+    #[serde(default)]
+    pub default_fansub_name: String,
     #[serde(default = "default_true")]
     pub fansub_ask_each_time: bool,
     #[serde(default = "default_ui_scale")]
@@ -1591,6 +1594,7 @@ impl Default for Settings {
             mpv_cache_back_mb: default_mpv_cache_back_mb(),
             seen_remove_hint: false,
             default_fansub_template: None,
+            default_fansub_name: String::new(),
             fansub_ask_each_time: true,
             ui_scale: default_ui_scale(),
             news_font_size: default_news_font(),

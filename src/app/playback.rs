@@ -220,7 +220,15 @@ impl App {
             ),
             fansubs,
             Some(qrx),
-            move |chosen: api::FansubInfo| {
+            move |chosen: api::FansubInfo, remember: bool| {
+                if remember {
+                    let mut s = app_rc.settings.borrow().clone();
+                    s.default_fansub_template = Some(chosen.template_id);
+                    s.default_fansub_name = chosen.name.clone();
+                    app_rc.client.save_settings(&s);
+                    *app_rc.settings.borrow_mut() = s;
+                    eprintln!("[FS] otomatik çeviri kaydedildi: {}", chosen.name);
+                }
                 let rest: Vec<api::FansubInfo> = fansubs_for_rest
                     .iter()
                     .filter(|f| f.template_id != chosen.template_id)

@@ -1,6 +1,6 @@
 use crate::api::FansubInfo;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ pub fn show_fansub_dialog(
     title: &str,
     fansubs: Vec<FansubInfo>,
     quality_rx: Option<std::sync::mpsc::Receiver<(i64, String)>>,
-    on_select: impl Fn(FansubInfo) + 'static,
+    on_select: impl Fn(FansubInfo, bool) + 'static,
 ) {
     let dialog = gtk::Window::builder()
         .title(title)
@@ -47,6 +47,8 @@ pub fn show_fansub_dialog(
 
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let on_select = Rc::new(on_select);
+    // "Diğer bölümler için de bu çeviriyi otomatik aç" tiki.
+    let remember = Rc::new(Cell::new(false));
     let quality_labels = Rc::new(RefCell::new(HashMap::<i64, gtk::Label>::new()));
     let probing = quality_rx.is_some();
 
@@ -111,8 +113,10 @@ pub fn show_fansub_dialog(
         let fs_clone = fs.clone();
         let on_sel = on_select.clone();
         let dlg = dialog.clone();
+        // Tik durumu tıklama anında okunur (aşağıda tanımlanır; Rc paylaşılır).
+        let remember = remember.clone();
         row.connect_clicked(move |_| {
-            on_sel(fs_clone.clone());
+            on_sel(fs_clone.clone(), remember.get());
             dlg.close();
         });
 
@@ -122,11 +126,22 @@ pub fn show_fansub_dialog(
     scrolled.set_child(Some(&list));
     vbox.append(&scrolled);
 
+    let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let remember_check =
+        gtk::CheckButton::with_label("Diğer bölümler için de bu çeviriyi otomatik aç");
+    remember_check.set_hexpand(true);
+    {
+        let remember_c = remember.clone();
+        remember_check.connect_toggled(move |b| remember_c.set(b.is_active()));
+    }
+    bottom.append(&remember_check);
+
     let close_btn = gtk::Button::with_label("İptal");
     close_btn.set_halign(gtk::Align::End);
     let dlg2 = dialog.clone();
     close_btn.connect_clicked(move |_| dlg2.close());
-    vbox.append(&close_btn);
+    bottom.append(&close_btn);
+    vbox.append(&bottom);
 
     dialog.set_child(Some(&vbox));
     if let Some(rx) = quality_rx {

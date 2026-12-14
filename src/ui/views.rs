@@ -1026,6 +1026,28 @@ impl SettingsView {
             settings.fansub_ask_each_time,
         );
         fansub_group.add(&ask_row);
+
+        let auto_fs_cleared = std::rc::Rc::new(std::cell::Cell::new(false));
+        let auto_fs_row = adw::ActionRow::new();
+        auto_fs_row.set_title("Otomatik Çeviri");
+        let auto_fs_subtitle = match settings.default_fansub_template {
+            Some(_) if !settings.default_fansub_name.is_empty() => format!(
+                "{} — diğer bölümlerde sorulmadan açılır",
+                settings.default_fansub_name
+            ),
+            Some(id) => {
+                format!("Kayıtlı çeviri (kimlik {id}) — diğer bölümlerde sorulmadan açılır")
+            }
+            None => "Henüz seçilmedi — çeviri seçerken alttaki kutuyu işaretleyin".into(),
+        };
+        auto_fs_row.set_subtitle(&auto_fs_subtitle);
+        let auto_fs_clear_btn = gtk::Button::with_label("Kaldır");
+        auto_fs_clear_btn.add_css_class("flat");
+        auto_fs_clear_btn.add_css_class("pill");
+        auto_fs_clear_btn.set_valign(gtk::Align::Center);
+        auto_fs_clear_btn.set_sensitive(settings.default_fansub_template.is_some());
+        auto_fs_row.add_suffix(&auto_fs_clear_btn);
+        fansub_group.add(&auto_fs_row);
         let fansub_desc = gtk::Label::new(Some(
             "Bir bölüme tıkladığınızda mevcut çeviriler listelenir (örn. Kirigana, Wolwead). Puan yıldızı topluluk oylarına dayanır.",
         ));
@@ -1194,6 +1216,7 @@ impl SettingsView {
             let nf_r = news_font_row.clone();
             let theme_r = theme_row.clone();
             let hero_r = hero_sw.clone();
+            let auto_fs_cleared_c = auto_fs_cleared.clone();
             let focus_r = focus_sw.clone();
             let fs_r = fs_sw.clone();
             let emb_r = embed_sw.clone();
@@ -1247,6 +1270,10 @@ impl SettingsView {
                     .map(|(id, _)| id.to_string())
                     .unwrap_or_else(|| crate::theme::DEFAULT_THEME.to_string());
                 updated.show_home_hero = hero_r.is_active();
+                if auto_fs_cleared_c.get() {
+                    updated.default_fansub_template = None;
+                    updated.default_fansub_name = String::new();
+                }
                 updated.keyboard_focus_ring = focus_r.is_active();
                 updated.auto_fullscreen = fs_r.is_active();
                 updated.embedded_player = emb_r.is_active();
@@ -1325,6 +1352,18 @@ impl SettingsView {
         theme_row.connect_selected_notify(move |_| sa_theme());
         let sa_hero = save_all.clone();
         hero_sw.connect_active_notify(move |_| sa_hero());
+        {
+            let cleared_c = auto_fs_cleared.clone();
+            let row_c = auto_fs_row.clone();
+            let btn_c = auto_fs_clear_btn.clone();
+            let sa_clear = save_all.clone();
+            auto_fs_clear_btn.connect_clicked(move |_| {
+                cleared_c.set(true);
+                row_c.set_subtitle("Kaldırıldı — çeviri seçiminde yeniden sorulacak");
+                btn_c.set_sensitive(false);
+                sa_clear();
+            });
+        }
         let sa_focus = save_all.clone();
         focus_sw.connect_active_notify(move |_| sa_focus());
         let sa4 = save_all.clone();
