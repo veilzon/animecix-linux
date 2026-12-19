@@ -935,7 +935,6 @@ impl App {
             let rx = std::sync::Arc::new(std::sync::Mutex::new(dl_rx));
             glib::timeout_add_local(std::time::Duration::from_millis(1500), move || {
                 pump.ops.tick();
-                pump.ops.sync_downloads(&pump.dl_manager.snapshot());
                 let mut progress_dirty = false;
                 let mut struct_dirty = false;
                 loop {
@@ -988,11 +987,11 @@ impl App {
                         let rows = pump.dl_rows.borrow();
                         for rec in &items {
                             if let Some(row) = rows.get(&rec.id) {
-                                let (f, txt, stxt) =
-                                    crate::ui::downloads_view::DownloadsView::row_state(rec);
-                                row.bar.set_fraction(f);
-                                row.bar.set_text(Some(&txt));
-                                row.status.set_text(&stxt);
+                                crate::ui::downloads_view::DownloadsView::refresh_progress(
+                                    row,
+                                    rec,
+                                    &pump.dl_manager,
+                                );
                             }
                         }
                     }
@@ -4357,7 +4356,7 @@ impl App {
                 for rec in backfill {
                     self.backfill_download_skip(rec);
                 }
-                // Sayaç yalnızca topluda; tekilde pompa bildirimi yeter.
+                // Sayaç yalnızca topluda; tekil indirmeler İndirilenler sayfasında görünür.
                 if !is_single && n > 0 {
                     self.ops.info(
                         &format!("{n} bölüm kuyruğa eklendi"),

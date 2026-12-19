@@ -1,16 +1,13 @@
 //! İşlem yığını: ekranın alt ortasında gösterilen en fazla üç satırlık işlem
 //! kuyruğunun modeli ve GTK widget'ı.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use glib;
 use gtk::prelude::*;
-
-use crate::download::{DownloadRecord, DownloadStatus};
-use crate::ui::downloads_view::DownloadsView;
 
 /// Kuyrukta tutulan toplam kayıt üst sınırı (bellek için).
 const MAX_RECORDS: usize = 32;
@@ -77,6 +74,7 @@ impl OperationQueue {
     }
 
     /// Kaydın güncel durumunu döndürür; kayıt yoksa `None`.
+    #[cfg(test)]
     pub fn state_of(&self, id: &str) -> Option<OperationState> {
         self.ops.iter().find(|op| op.id == id).map(|op| op.state)
     }
@@ -164,12 +162,6 @@ impl OperationQueue {
         self.ops.len().saturating_sub(self.visible().len())
     }
 
-    /// Verilen önekle başlayanlardan yalnızca `ids` içindekileri korur.
-    pub fn retain_prefix_ids(&mut self, prefix: &str, ids: &HashSet<String>) {
-        self.ops
-            .retain(|op| !op.id.starts_with(prefix) || ids.contains(&op.id));
-    }
-
     fn fresh_seq(&mut self) -> u64 {
         self.next_seq += 1;
         self.next_seq
@@ -219,51 +211,6 @@ impl OperationQueue {
     }
 }
 
-/// İndirme kaydını işlem yığını satırına eşler:
-/// `(başlık, ayrıntı, durum, ilerleme)`.
-pub(crate) fn download_operation(
-    rec: &DownloadRecord,
-) -> (String, String, OperationState, Option<f64>) {
-    let detail = DownloadsView::row_title(rec);
-    let progress = if rec.total > 0 {
-        Some(DownloadsView::row_state(rec).0.clamp(0.0, 1.0))
-    } else {
-        None
-    };
-    match &rec.status {
-        DownloadStatus::Queued => (
-            "Sırada".to_string(),
-            detail,
-            OperationState::Running,
-            progress,
-        ),
-        DownloadStatus::Downloading => (
-            "İndiriliyor".to_string(),
-            detail,
-            OperationState::Running,
-            progress,
-        ),
-        DownloadStatus::Paused => (
-            "Duraklatıldı".to_string(),
-            detail,
-            OperationState::Running,
-            progress,
-        ),
-        DownloadStatus::Done => (
-            "Tamamlandı".to_string(),
-            detail,
-            OperationState::Done,
-            Some(1.0),
-        ),
-        DownloadStatus::Error(err) => (
-            "Hata".to_string(),
-            format!("{detail} · {err}"),
-            OperationState::Error,
-            Some(0.0),
-        ),
-    }
-}
-
 struct RowWidgets {
     container: gtk::Box,
     spinner: gtk::Spinner,
@@ -279,11 +226,6 @@ struct Inner {
     overflow: gtk::Label,
     queue: RefCell<OperationQueue>,
     rows: RefCell<HashMap<String, RowWidgets>>,
-    /// Terminal durumu bir kez duyurulan indirme kimlikleri; TTL sonrası
-    /// aynı kayıt yeniden satır açmasın diye `tick` boyunca korunur.
-    announced: RefCell<HashSet<String>>,
-    /// İlk senkron tamamlandı mı? Geçmiş terminal kayıtlar açılışta duyurulmaz.
-    seeded: Cell<bool>,
 }
 
 /// Alt ortada beliren, en fazla üç satırlık işlem yığını widget'ı.
@@ -327,8 +269,6 @@ impl OperationStack {
                 overflow,
                 queue: RefCell::new(OperationQueue::new(3)),
                 rows: RefCell::new(HashMap::new()),
-                announced: RefCell::new(HashSet::new()),
-                seeded: Cell::new(false),
             }),
         }
     }
@@ -374,58 +314,6 @@ impl OperationStack {
 
     fn tick_with(&self, now: Instant) {
         self.inner.queue.borrow_mut().tick(now);
-        self.render();
-    }
-
-    pub fn sync_downloads(&self, records: &[DownloadRecord]) {
-        let ids: HashSet<String> = records.iter().map(|rec| format!("dl:{}", rec.id)).collect();
-        {
-            let mut announced = self.inner.announced.borrow_mut();
-            announced.retain(|id| ids.contains(id));
-            if !self.inner.seeded.get() {
-                // Önceki oturumdan kalan terminal indirmeler açılışta satır
-                // açmasın; yalnızca bu oturumdaki geçişler duyurulur.
-                for rec in records {
-                    if matches!(rec.status, DownloadStatus::Done | DownloadStatus::Error(_)) {
-                        announced.insert(format!("dl:{}", rec.id));
-                    }
-                }
-                self.inner.seeded.set(true);
-            }
-            let mut queue = self.inner.queue.borrow_mut();
-            queue.retain_prefix_ids("dl:", &ids);
-            for rec in records {
-                let id = format!("dl:{}", rec.id);
-                let (title, detail, state, progress) = download_operation(rec);
-                match state {
-                    OperationState::Running => {
-                        queue.begin(&id, &title, &detail);
-                        queue.update(&id, &detail, progress);
-                        announced.remove(&id);
-                    }
-                    OperationState::Done | OperationState::Error => {
-                        // Terminal satır bir kez duyurulur: TTL dolup satır
-                        // silinse bile sonraki pump'ta yeniden açılmaz.
-                        if matches!(
-                            queue.state_of(&id),
-                            Some(OperationState::Done | OperationState::Error)
-                        ) || announced.contains(&id)
-                        {
-                            continue;
-                        }
-                        let ttl = if state == OperationState::Error {
-                            Duration::from_secs(6)
-                        } else {
-                            Duration::from_secs(4)
-                        };
-                        queue.begin(&id, &title, &detail);
-                        queue.update(&id, &detail, progress);
-                        queue.finish(&id, state, ttl);
-                        announced.insert(id);
-                    }
-                }
-            }
-        }
         self.render();
     }
 
@@ -632,30 +520,7 @@ impl Default for OperationStack {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::download::{DownloadRecord, DownloadStatus};
-    use std::path::PathBuf;
     use std::time::{Duration, Instant};
-
-    fn record(status: DownloadStatus) -> DownloadRecord {
-        DownloadRecord {
-            id: "abc".into(),
-            title_id: 0,
-            title: "Anime".into(),
-            season: 1,
-            episode: 1,
-            is_movie: false,
-            ep_name: "Ad".into(),
-            fansub: "Fansub".into(),
-            quality: "1080p".into(),
-            url: "https://example.com/video.mp4".into(),
-            referer: None,
-            dest: PathBuf::from("/tmp/anime.mp4"),
-            total: 10,
-            have: 5,
-            status,
-            skip: None,
-        }
-    }
 
     #[gtk::test]
     fn stack_renders_at_most_three_rows() {
@@ -708,79 +573,6 @@ mod tests {
         );
         q.finish("play:1:1:1", OperationState::Done, Duration::ZERO);
         assert_eq!(q.state_of("play:1:1:1"), Some(OperationState::Done));
-    }
-
-    #[test]
-    fn download_operation_maps_status() {
-        let downloading = record(DownloadStatus::Downloading);
-        let (title, detail, state, progress) = download_operation(&downloading);
-        assert_eq!(title, "İndiriliyor");
-        assert_eq!(state, OperationState::Running);
-        assert_eq!(progress, Some(0.5));
-        assert!(detail.contains("S01E01"));
-
-        let done = record(DownloadStatus::Done);
-        let (title, _, state, progress) = download_operation(&done);
-        assert_eq!(title, "Tamamlandı");
-        assert_eq!(state, OperationState::Done);
-        assert_eq!(progress, Some(1.0));
-
-        let queued = record(DownloadStatus::Queued);
-        let (title, _, state, progress) = download_operation(&queued);
-        assert_eq!(title, "Sırada");
-        assert_eq!(state, OperationState::Running);
-        assert_eq!(progress, Some(0.5));
-
-        let paused = record(DownloadStatus::Paused);
-        let (title, _, state, progress) = download_operation(&paused);
-        assert_eq!(title, "Duraklatıldı");
-        assert_eq!(state, OperationState::Running);
-        assert_eq!(progress, Some(0.5));
-
-        let error = record(DownloadStatus::Error("bağlantı koptu".into()));
-        let (title, detail, state, progress) = download_operation(&error);
-        assert_eq!(title, "Hata");
-        assert_eq!(state, OperationState::Error);
-        assert_eq!(progress, Some(0.0));
-        assert!(detail.contains("bağlantı koptu"));
-
-        let mut unknown_total = record(DownloadStatus::Downloading);
-        unknown_total.total = 0;
-        unknown_total.have = 0;
-        let (title, _, state, progress) = download_operation(&unknown_total);
-        assert_eq!(title, "İndiriliyor");
-        assert_eq!(state, OperationState::Running);
-        assert_eq!(progress, None);
-    }
-
-    #[gtk::test]
-    fn stack_does_not_retoast_expired_terminal() {
-        let stack = OperationStack::new();
-        let mut rec = record(DownloadStatus::Downloading);
-        stack.sync_downloads(&[rec.clone()]);
-        assert_eq!(stack.row_count(), 1);
-
-        rec.status = DownloadStatus::Done;
-        stack.sync_downloads(&[rec.clone()]);
-        assert_eq!(stack.row_count(), 1);
-
-        stack.tick_at(Instant::now() + Duration::from_secs(5));
-        assert_eq!(stack.row_count(), 0);
-
-        stack.sync_downloads(&[rec]);
-        assert_eq!(stack.row_count(), 0);
-    }
-
-    #[gtk::test]
-    fn stack_first_sync_skips_historical_terminal() {
-        let stack = OperationStack::new();
-        let done = record(DownloadStatus::Done);
-        stack.sync_downloads(&[done]);
-        assert_eq!(stack.row_count(), 0);
-
-        let downloading = record(DownloadStatus::Downloading);
-        stack.sync_downloads(&[downloading]);
-        assert_eq!(stack.row_count(), 1);
     }
 
     #[test]

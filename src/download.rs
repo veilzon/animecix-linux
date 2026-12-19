@@ -2,11 +2,13 @@
 //! API çözümleme Http katmanını kullanır; indirme ayrı streaming istemcidir
 //! (büyük dosyayı RAM'e almaz). Duraklatma = iptal + `.part` üzerinden devam.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     mpsc, Arc,
 };
+use std::time::Instant;
 
 pub(crate) const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 pub(crate) const CHUNK: usize = 128 * 1024;
@@ -633,6 +635,69 @@ pub(crate) fn effective_segments(max_parallel: usize) -> usize {
     }
 }
 
+/// Kalan süreyi (saniye, yukarı yuvarlanmış) hesaplar.
+/// Toplam/bayt/hız geçersizse `None` döner.
+pub fn eta_seconds(have: u64, total: u64, speed_bps: f64) -> Option<u64> {
+    if total <= have || !speed_bps.is_finite() || speed_bps <= 0.0 {
+        return None;
+    }
+    let secs = ((total - have) as f64 / speed_bps).ceil();
+    if !secs.is_finite() || secs <= 0.0 {
+        return None;
+    }
+    Some(secs.min(u64::MAX as f64) as u64)
+}
+
+const RATE_MIN_DT_SECS: f64 = 0.25;
+const RATE_MAX_GAP_SECS: f64 = 5.0;
+const RATE_EMA_ALPHA: f64 = 0.35;
+
+/// İndirme başına anlık hızı yumuşatan (EMA) küçük örnekleyici.
+#[derive(Debug, Default)]
+struct RateTracker {
+    last_have: u64,
+    last_sample: Option<Instant>,
+    bps: f64,
+}
+
+impl RateTracker {
+    fn observe(&mut self, have: u64, now: Instant) {
+        let Some(prev) = self.last_sample else {
+            self.last_have = have;
+            self.last_sample = Some(now);
+            return;
+        };
+        let dt = now.saturating_duration_since(prev).as_secs_f64();
+        if have < self.last_have || dt >= RATE_MAX_GAP_SECS {
+            self.last_have = have;
+            self.last_sample = Some(now);
+            self.bps = 0.0;
+            return;
+        }
+        if dt < RATE_MIN_DT_SECS {
+            return;
+        }
+        self.sample_dt(have, dt);
+        self.last_sample = Some(now);
+    }
+
+    /// `observe`'in saf hesaplama kısmı (birim testleri için).
+    fn sample_dt(&mut self, have: u64, dt: f64) {
+        let delta = have.saturating_sub(self.last_have) as f64;
+        self.last_have = have;
+        if delta > 0.0 && dt > 0.0 {
+            let inst = delta / dt;
+            self.bps = if self.bps <= 0.0 {
+                inst
+            } else {
+                self.bps * (1.0 - RATE_EMA_ALPHA) + inst * RATE_EMA_ALPHA
+            };
+        } else if self.bps > 0.0 {
+            self.bps *= 1.0 - RATE_EMA_ALPHA;
+        }
+    }
+}
+
 /// Paralel (ayarlanabilir, 1-32 işçi) indirme yöneticisi. Klonlanabilir (paylaşımlı iç durum).
 #[derive(Clone)]
 pub struct DownloadManager {
@@ -642,6 +707,8 @@ pub struct DownloadManager {
 struct ManagerInner {
     queue: std::sync::Mutex<Vec<DownloadRecord>>,
     handles: std::sync::Mutex<std::collections::HashMap<String, DownloadHandle>>,
+    /// Aktif indirmelerin hız örnekleri (ETA hesabı için).
+    rates: std::sync::Mutex<HashMap<String, RateTracker>>,
     /// O an çalışan işçi sayısı (üst sınır: max_parallel).
     active: AtomicUsize,
     max_parallel: AtomicUsize,
@@ -664,6 +731,7 @@ impl DownloadManager {
             inner: Arc::new(ManagerInner {
                 queue: std::sync::Mutex::new(items),
                 handles: std::sync::Mutex::new(std::collections::HashMap::new()),
+                rates: std::sync::Mutex::new(HashMap::new()),
                 active: AtomicUsize::new(0),
                 max_parallel: AtomicUsize::new(1),
                 queue_path,
@@ -700,6 +768,33 @@ impl DownloadManager {
             .unwrap_or(false)
     }
 
+    fn clear_rate(&self, id: &str) {
+        if let Ok(mut rates) = self.inner.rates.lock() {
+            rates.remove(id);
+        }
+    }
+
+    /// Aktif bir indirmenin tahmini kalan süresi (saniye). Yalnızca
+    /// `Downloading` durumunda, boyut ve hız biliniyorsa `Some` döner.
+    pub fn eta_secs(&self, id: &str) -> Option<u64> {
+        let (have, total) = {
+            let q = self.inner.queue.lock().ok()?;
+            let rec = q.iter().find(|r| r.id == id)?;
+            if !matches!(rec.status, DownloadStatus::Downloading) || rec.total == 0 {
+                return None;
+            }
+            (rec.have, rec.total)
+        };
+        let bps = self
+            .inner
+            .rates
+            .lock()
+            .ok()
+            .and_then(|rates| rates.get(id).map(|t| t.bps))
+            .unwrap_or(0.0);
+        eta_seconds(have, total, bps)
+    }
+
     /// Kuyruğu ve çalışan indirmeleri bırakır; veri sıfırlamada kullanılır.
     pub fn clear(&self) {
         if let Ok(handles) = self.inner.handles.lock() {
@@ -712,6 +807,9 @@ impl DownloadManager {
         }
         if let Ok(mut handles) = self.inner.handles.lock() {
             handles.clear();
+        }
+        if let Ok(mut rates) = self.inner.rates.lock() {
+            rates.clear();
         }
         let _ = std::fs::remove_file(&self.inner.queue_path);
         self.emit(UiEvent::Changed);
@@ -758,6 +856,7 @@ impl DownloadManager {
                 }
             }
         }
+        self.clear_rate(id);
         self.save();
         self.emit(UiEvent::Changed);
     }
@@ -771,6 +870,7 @@ impl DownloadManager {
                 }
             }
         }
+        self.clear_rate(id);
         self.save();
         self.emit(UiEvent::Changed);
         self.ensure_worker();
@@ -826,6 +926,11 @@ impl DownloadManager {
                 handles.remove(&r.id);
             }
         }
+        if let Ok(mut rates) = self.inner.rates.lock() {
+            for r in &removed {
+                rates.remove(&r.id);
+            }
+        }
         let mut file_errors = Vec::new();
         for r in &removed {
             let mut paths = vec![part_path(&r.dest)];
@@ -871,20 +976,37 @@ impl DownloadManager {
     }
 
     fn set_status(&self, id: &str, status: DownloadStatus) {
+        let active = matches!(status, DownloadStatus::Downloading);
         if let Ok(mut q) = self.inner.queue.lock() {
             if let Some(r) = q.iter_mut().find(|r| r.id == id) {
                 r.status = status;
             }
         }
+        if !active {
+            self.clear_rate(id);
+        }
     }
 
     fn set_progress(&self, id: &str, have: u64, total: u64) {
-        if let Ok(mut q) = self.inner.queue.lock() {
+        let active = if let Ok(mut q) = self.inner.queue.lock() {
             if let Some(r) = q.iter_mut().find(|r| r.id == id) {
                 r.have = have;
                 if total > 0 {
                     r.total = total;
                 }
+                matches!(r.status, DownloadStatus::Downloading)
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if active {
+            if let Ok(mut rates) = self.inner.rates.lock() {
+                rates
+                    .entry(id.to_string())
+                    .or_default()
+                    .observe(have, Instant::now());
             }
         }
     }
@@ -1895,5 +2017,34 @@ mod tests {
         );
         assert_eq!(snap[1].status, DownloadStatus::Done);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn eta_seconds_rounds_up_and_handles_invalid() {
+        assert_eq!(eta_seconds(0, 100, 10.0), Some(10));
+        assert_eq!(eta_seconds(0, 101, 10.0), Some(11));
+        assert_eq!(eta_seconds(100, 100, 10.0), None);
+        assert_eq!(eta_seconds(0, 100, 0.0), None);
+        assert_eq!(eta_seconds(0, 100, f64::NAN), None);
+        assert_eq!(eta_seconds(0, 0, 10.0), None);
+    }
+
+    #[test]
+    fn rate_tracker_smooths_and_resets_on_gaps() {
+        let mut t = RateTracker::default();
+        t.sample_dt(100, 1.0);
+        assert_eq!(t.bps, 100.0);
+        t.sample_dt(300, 1.0);
+        assert!((t.bps - 135.0).abs() < 1e-6, "bps={}", t.bps);
+        t.sample_dt(300, 1.0);
+        assert!((t.bps - 87.75).abs() < 1e-6, "bps={}", t.bps);
+
+        let mut t2 = RateTracker::default();
+        let now = Instant::now();
+        t2.observe(100, now);
+        t2.observe(200, now + std::time::Duration::from_secs(1));
+        assert!(t2.bps > 0.0, "örneklem sonrası hız pozitif olmalı");
+        t2.observe(300, now + std::time::Duration::from_secs(7));
+        assert_eq!(t2.bps, 0.0, "uzun boşluk sonrası hız sıfırlanmalı");
     }
 }

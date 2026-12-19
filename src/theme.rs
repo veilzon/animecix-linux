@@ -23,7 +23,6 @@ struct Palette {
     over1: &'static str,
     over2: &'static str,
     accent: &'static str,
-    on_accent: &'static str,
     /// Geniş yüzey boyası (bölüm satırları): koyu temada nötr, renklilerde accent.
     row_tint: &'static str,
 }
@@ -35,7 +34,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(229,72,77,0.24)",
             over2: "rgba(124,20,40,0.22)",
             accent: "#E5484D",
-            on_accent: "#FFFFFF",
             row_tint: "#E5484D",
         },
         "orman" => Palette {
@@ -43,7 +41,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(46,194,126,0.22)",
             over2: "rgba(20,80,50,0.24)",
             accent: "#2EC27E",
-            on_accent: "#FFFFFF",
             row_tint: "#2EC27E",
         },
         "lacivert" => Palette {
@@ -51,7 +48,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(98,160,234,0.26)",
             over2: "rgba(30,60,110,0.24)",
             accent: "#62A0EA",
-            on_accent: "#10131A",
             row_tint: "#62A0EA",
         },
         "mor" => Palette {
@@ -59,7 +55,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(124,58,237,0.26)",
             over2: "rgba(219,39,119,0.20)",
             accent: "#7C3AED",
-            on_accent: "#FFFFFF",
             row_tint: "#7C3AED",
         },
         "aurora" => Palette {
@@ -67,7 +62,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(56,189,248,0.26)",
             over2: "rgba(168,85,247,0.24)",
             accent: "#38BDF8",
-            on_accent: "#07131F",
             row_tint: "#38BDF8",
         },
         "gunbatimi" => Palette {
@@ -75,7 +69,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(251,146,60,0.28)",
             over2: "rgba(190,24,93,0.24)",
             accent: "#FB923C",
-            on_accent: "#231007",
             row_tint: "#FB923C",
         },
         "neon" => Palette {
@@ -83,7 +76,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(34,211,238,0.28)",
             over2: "rgba(217,70,239,0.22)",
             accent: "#22D3EE",
-            on_accent: "#061018",
             row_tint: "#22D3EE",
         },
         "koyu" => Palette {
@@ -91,7 +83,6 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(255,255,255,0.04)",
             over2: "rgba(0,0,0,0.0)",
             accent: "#3584E4",
-            on_accent: "#FFFFFF",
             row_tint: "#FFFFFF",
         },
         _ => Palette {
@@ -100,9 +91,44 @@ fn palette(id: &str) -> Palette {
             over1: "rgba(255,255,255,0.04)",
             over2: "rgba(0,0,0,0.0)",
             accent: "#3584E4",
-            on_accent: "#FFFFFF",
             row_tint: "#FFFFFF",
         },
+    }
+}
+
+/// #RRGGBB renginin WCAG 2.x göreli parlaklığı.
+pub fn relative_luminance(hex: &str) -> f64 {
+    let h = hex.trim_start_matches('#');
+    if h.len() < 6 || !h[..6].is_ascii() {
+        return 0.0;
+    }
+    let channel = |i: usize| {
+        let v = u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f64 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+}
+
+/// İki renk arasındaki WCAG kontrast oranı (1..21).
+pub fn contrast_ratio(a: &str, b: &str) -> f64 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// `bg` dolgusu üzerinde daha yüksek kontrast veren ön plan rengi
+/// (beyaz veya koyu) otomatik seçilir. Açık mavinin üzerine siyah,
+/// koyu zemine beyaz gibi; elle sabit değer tutulmaz.
+pub fn contrast_fg(bg: &str) -> &'static str {
+    const LIGHT: &str = "#FFFFFF";
+    const DARK: &str = "#10131A";
+    if contrast_ratio(LIGHT, bg) >= contrast_ratio(DARK, bg) {
+        LIGHT
+    } else {
+        DARK
     }
 }
 
@@ -155,6 +181,7 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
         DEFAULT_THEME
     };
     let p = palette(id);
+    let on_accent = contrast_fg(p.accent);
     let mut css = format!(
         "window {{ background-color: {base}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); }}\n\
@@ -167,6 +194,7 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
          @define-color surface_bg_color alpha({a}, 0.08);\n\
          @define-color raised_bg_color alpha(#FFFFFF, 0.055);\n\
          @define-color card_border_color alpha(#FFFFFF, 0.14);\n\
+         button.flat.suggested-action {{ color: #FFFFFF; }}\n\
          headerbar {{ background-color: {base}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); \
          border-bottom: 1px solid alpha(#FFFFFF, 0.07); }}\n\
@@ -189,7 +217,7 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
         o1 = p.over1,
         o2 = p.over2,
         a = p.accent,
-        fg = p.on_accent,
+        fg = on_accent,
         r = p.row_tint,
         hb = p.base,
     );
@@ -356,6 +384,41 @@ mod tests {
             let ratio = (la.max(lb) + 0.05) / (la.min(lb) + 0.05);
             assert!(ratio >= 3.0, "{id}: accent/base kontrastı {ratio:.2} < 3.0");
         }
+    }
+
+    #[test]
+    fn accent_foreground_uses_best_contrast() {
+        for (id, _) in THEMES {
+            let p = palette(id);
+            let fg = contrast_fg(p.accent);
+            let ratio = contrast_ratio(fg, p.accent);
+            assert!(
+                ratio >= 4.5,
+                "{id}: accent/ön plan kontrastı {ratio:.2} < 4.5"
+            );
+            let css = theme_css(id);
+            assert!(
+                css.contains(&format!("accent_fg_color {fg};")),
+                "{id}: hesaplanan ön plan CSS'e girmeli"
+            );
+            assert!(
+                css.contains("button.flat.suggested-action { color: #FFFFFF; }"),
+                "{id}: şeffaf suggested-action ikon rengi kuralı yok"
+            );
+            let base_ratio = contrast_ratio("#FFFFFF", p.base);
+            assert!(
+                base_ratio >= 4.5,
+                "{id}: açık ikon/koyu zemin kontrastı {base_ratio:.2} < 4.5"
+            );
+        }
+    }
+
+    #[test]
+    fn contrast_ratio_matches_wcag() {
+        assert!((contrast_ratio("#FFFFFF", "#000000") - 21.0).abs() < 0.01);
+        assert!((contrast_ratio("#FFFFFF", "#FFFFFF") - 1.0).abs() < 0.01);
+        assert_eq!(contrast_fg("#0E1626"), "#FFFFFF");
+        assert_eq!(contrast_fg("#62A0EA"), "#10131A");
     }
 
     #[test]

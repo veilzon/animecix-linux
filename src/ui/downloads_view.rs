@@ -33,6 +33,8 @@ pub struct DlRow {
     pub title: gtk::Label,
     pub bar: gtk::ProgressBar,
     pub status: gtk::Label,
+    /// Kalan süre hapı; duraklat/devam butonunun hemen solunda durur.
+    pub eta: gtk::Label,
     pub foot: gtk::Box,
     /// Klasör başlığı; durum değişince toplam ilerleme tazelenir.
     pub folder_header: gtk::Label,
@@ -167,10 +169,59 @@ impl DownloadsView {
         b
     }
 
+    /// Kalan süre metni: `~45 sn kaldı`, `~3 dk kaldı`, `~1 sa 5 dk kaldı`.
+    /// Saniye yukarı yuvarlanır; en az 1 saniye gösterilir.
+    pub fn format_eta(secs: u64) -> String {
+        let s = secs.max(1);
+        if s < 60 {
+            return format!("~{s} sn kaldı");
+        }
+        let total_min = s.saturating_add(59) / 60;
+        if total_min < 60 {
+            return format!("~{total_min} dk kaldı");
+        }
+        let h = total_min / 60;
+        let m = total_min % 60;
+        if m == 0 {
+            format!("~{h} sa kaldı")
+        } else {
+            format!("~{h} sa {m} dk kaldı")
+        }
+    }
+
+    /// Kalan süre yalnızca aktif indirmede gösterilir; diğer durumlarda gizli.
+    pub fn eta_text(rec: &DownloadRecord, eta_secs: Option<u64>) -> Option<String> {
+        if matches!(rec.status, DownloadStatus::Downloading) {
+            eta_secs.map(Self::format_eta)
+        } else {
+            None
+        }
+    }
+
+    fn update_eta(label: &gtk::Label, rec: &DownloadRecord, manager: &DownloadManager) {
+        let eta = if matches!(rec.status, DownloadStatus::Downloading) {
+            manager.eta_secs(&rec.id)
+        } else {
+            None
+        };
+        match Self::eta_text(rec, eta) {
+            Some(text) => {
+                label.set_text(&text);
+                label.set_visible(true);
+            }
+            None => {
+                label.set_text("");
+                label.set_visible(false);
+            }
+        }
+    }
+
     /// `foot` aksiyon butonlarını duruma göre kurar (`status` korunur).
+    /// `eta` yalnızca aktif indirmede, aksiyon butonlarının hemen soluna eklenir.
     fn fill_foot(
         foot: &gtk::Box,
         status: &gtk::Label,
+        eta: &gtk::Label,
         rec: &DownloadRecord,
         manager: &DownloadManager,
         on_remove: &Rc<dyn Fn()>,
@@ -180,6 +231,9 @@ impl DownloadsView {
             foot.remove(&c);
         }
         foot.append(status);
+        if matches!(rec.status, DownloadStatus::Downloading) {
+            foot.append(eta);
+        }
         match &rec.status {
             DownloadStatus::Downloading | DownloadStatus::Queued => {
                 let b = Self::icon_btn("media-playback-pause-symbolic", "Duraklat");
@@ -249,7 +303,25 @@ impl DownloadsView {
         row.bar.set_fraction(frac);
         row.bar.set_text(Some(&txt));
         row.status.set_text(&stxt);
-        Self::fill_foot(&row.foot, &row.status, rec, manager, on_remove, on_play);
+        Self::update_eta(&row.eta, rec, manager);
+        Self::fill_foot(
+            &row.foot,
+            &row.status,
+            &row.eta,
+            rec,
+            manager,
+            on_remove,
+            on_play,
+        );
+    }
+
+    /// İlerleme tikinde hafif yerinde güncelleme: çubuk, durum ve kalan süre.
+    pub fn refresh_progress(row: &DlRow, rec: &DownloadRecord, manager: &DownloadManager) {
+        let (frac, txt, stxt) = Self::row_state(rec);
+        row.bar.set_fraction(frac);
+        row.bar.set_text(Some(&txt));
+        row.status.set_text(&stxt);
+        Self::update_eta(&row.eta, rec, manager);
     }
 
     /// Sayfayı kurar; ilerleme Tick'lerinde + yapısal pompa güncellemelerinde
@@ -586,7 +658,13 @@ impl DownloadsView {
                 status.set_xalign(0.0);
                 status.set_hexpand(true);
                 status.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                Self::fill_foot(&foot, &status, rec, manager, &on_remove, &on_play);
+                let eta = gtk::Label::new(None);
+                eta.add_css_class("dl-eta");
+                eta.set_valign(gtk::Align::Center);
+                eta.set_tooltip_text(Some("Tahmini kalan süre"));
+                eta.set_visible(false);
+                Self::update_eta(&eta, rec, manager);
+                Self::fill_foot(&foot, &status, &eta, rec, manager, &on_remove, &on_play);
                 card.append(&foot);
 
                 cards.push((card.clone().upcast(), Self::filter_text(rec), folder_idx));
@@ -596,6 +674,7 @@ impl DownloadsView {
                         title: title.clone(),
                         bar: bar.clone(),
                         status: status.clone(),
+                        eta: eta.clone(),
                         foot: foot.clone(),
                         folder_header: folder_header.clone(),
                     },
@@ -795,6 +874,40 @@ mod tests {
         );
         let r = rec(DownloadStatus::Queued, 0, 0, "", "", "");
         assert_eq!(DownloadsView::row_title(&r), "Frieren — S01E07");
+    }
+
+    #[test]
+    fn eta_formatting_and_visibility() {
+        for (secs, want) in [
+            (0, "~1 sn kaldı"),
+            (45, "~45 sn kaldı"),
+            (60, "~1 dk kaldı"),
+            (125, "~3 dk kaldı"),
+            (3599, "~1 sa kaldı"),
+            (3660, "~1 sa 1 dk kaldı"),
+            (7200, "~2 sa kaldı"),
+        ] {
+            assert_eq!(DownloadsView::format_eta(secs), want);
+        }
+        let downloading = rec(DownloadStatus::Downloading, 0, 0, "", "", "");
+        assert_eq!(
+            DownloadsView::eta_text(&downloading, Some(125)).as_deref(),
+            Some("~3 dk kaldı")
+        );
+        assert_eq!(DownloadsView::eta_text(&downloading, None), None);
+        for status in [
+            DownloadStatus::Queued,
+            DownloadStatus::Paused,
+            DownloadStatus::Done,
+            DownloadStatus::Error("hata".into()),
+        ] {
+            let r = rec(status, 0, 0, "", "", "");
+            assert_eq!(
+                DownloadsView::eta_text(&r, Some(125)),
+                None,
+                "pasif durumda ETA gizli olmalı"
+            );
+        }
     }
 
     #[test]
