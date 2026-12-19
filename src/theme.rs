@@ -5,7 +5,7 @@ use gtk::prelude::*;
 
 /// (id, görünen ad). Sıra ComboRow indeksleriyle eşleşir.
 /// Yalnızca koyu aile: açık tema kaldırıldı.
-pub const THEMES: [(&str, &str); 8] = [
+pub const THEMES: [(&str, &str); 10] = [
     ("koyu", "Koyu"),
     ("bordo", "Bordo"),
     ("orman", "Orman"),
@@ -14,6 +14,8 @@ pub const THEMES: [(&str, &str); 8] = [
     ("aurora", "Aurora"),
     ("gunbatimi", "Gün Batımı"),
     ("neon", "Neon"),
+    ("aurora_akisi", "Aurora Akışı"),
+    ("alacakaranlik", "Alacakaranlık"),
 ];
 
 pub const DEFAULT_THEME: &str = "koyu";
@@ -78,6 +80,20 @@ fn palette(id: &str) -> Palette {
             accent: "#22D3EE",
             row_tint: "#22D3EE",
         },
+        "aurora_akisi" => Palette {
+            base: "#060A16",
+            over1: "rgba(94,234,212,0.20)",
+            over2: "rgba(139,92,246,0.24)",
+            accent: "#5EEAD4",
+            row_tint: "#5EEAD4",
+        },
+        "alacakaranlik" => Palette {
+            base: "#140A12",
+            over1: "rgba(251,113,133,0.22)",
+            over2: "rgba(168,85,247,0.22)",
+            accent: "#FB7185",
+            row_tint: "#FB7185",
+        },
         "koyu" => Palette {
             base: "#1E1E1E",
             over1: "rgba(255,255,255,0.04)",
@@ -130,6 +146,36 @@ pub fn contrast_fg(bg: &str) -> &'static str {
     } else {
         DARK
     }
+}
+
+/// Animasyonlu tema arka planı için renk ve hareket tanımı.
+/// Statik temalarda `None` döner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnimatedSpec {
+    pub base: &'static str,
+    pub blobs: [&'static str; 4],
+    pub period_secs: f64,
+}
+
+/// Animasyonlu tema kimlikleri: Aurora Akışı, Alacakaranlık.
+pub fn animated_spec(theme_id: &str) -> Option<AnimatedSpec> {
+    match theme_id {
+        "aurora_akisi" => Some(AnimatedSpec {
+            base: "#060A16",
+            blobs: ["#34D399", "#22D3EE", "#8B5CF6", "#F472B6"],
+            period_secs: 32.0,
+        }),
+        "alacakaranlik" => Some(AnimatedSpec {
+            base: "#140A12",
+            blobs: ["#FB7185", "#F59E0B", "#A855F7", "#EC4899"],
+            period_secs: 36.0,
+        }),
+        _ => None,
+    }
+}
+
+pub fn is_animated_theme(theme_id: &str) -> bool {
+    animated_spec(theme_id).is_some()
 }
 
 /// Koyu zorunluluğu: tüm temalar koyu ailedendir (açık tema kaldırıldı).
@@ -221,6 +267,10 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
         r = p.row_tint,
         hb = p.base,
     );
+    if is_animated_theme(id) {
+        // Animasyonlu temalarda arka plan katmanı headerbar'ın altından görünür.
+        css.push_str("headerbar { background-color: transparent; background-image: none; }\n");
+    }
     if focus_enabled {
         css.push_str(
             "button:focus-visible { outline: 2px solid alpha(@accent_color, 0.85); \
@@ -269,7 +319,7 @@ mod tests {
 
     #[test]
     fn all_themes_produce_contrast_safe_base() {
-        assert_eq!(THEMES.len(), 8, "yalnızca koyu aile");
+        assert_eq!(THEMES.len(), 10, "8 sabit + 2 animasyonlu koyu tema");
         for (id, _) in THEMES {
             let css = theme_css(id);
             assert!(!css.is_empty(), "{id}: css boş olamaz");
@@ -422,6 +472,44 @@ mod tests {
     }
 
     #[test]
+    fn animated_themes_have_specs_and_readable_base() {
+        let animated: Vec<_> = THEMES
+            .iter()
+            .filter(|(id, _)| is_animated_theme(id))
+            .collect();
+        assert_eq!(animated.len(), 2, "iki animasyonlu tema olmalı");
+        for (id, _) in &animated {
+            let spec = animated_spec(id).expect("animasyon spec");
+            let p = palette(id);
+            assert_eq!(spec.base, p.base, "{id}: spec tabanı paletle aynı olmalı");
+            assert!(
+                spec.period_secs >= 20.0,
+                "{id}: döngü yavaş olmalı ({})",
+                spec.period_secs
+            );
+            for c in spec.blobs {
+                assert!(
+                    c.starts_with('#') && c.len() == 7,
+                    "{id}: geçersiz blob rengi {c}"
+                );
+            }
+            assert!(
+                contrast_ratio(p.accent, p.base) >= 4.5,
+                "{id}: aksan/taban kontrastı yetersiz"
+            );
+            let css = theme_css(id);
+            assert!(
+                css.contains("headerbar { background-color: transparent;"),
+                "{id}: headerbar şeffaf olmalı"
+            );
+        }
+        for static_id in ["koyu", "lacivert", "aurora", "neon"] {
+            assert!(animated_spec(static_id).is_none());
+            assert!(!theme_css(static_id).contains("headerbar { background-color: transparent;"));
+        }
+    }
+
+    #[test]
     fn focus_ring_rule_only_when_enabled() {
         assert!(!theme_css_inner("koyu", false).contains("button:focus-visible"));
         assert!(theme_css_inner("koyu", true).contains("button:focus-visible"));
@@ -429,9 +517,11 @@ mod tests {
 
     #[test]
     fn theme_index_roundtrip() {
-        assert_eq!(THEMES.len(), 8);
+        assert_eq!(THEMES.len(), 10);
         assert_eq!(THEMES[0].0, "koyu");
         assert!(THEMES.iter().any(|(i, _)| *i == "mor"));
+        assert!(THEMES.iter().any(|(i, _)| *i == "aurora_akisi"));
+        assert!(THEMES.iter().any(|(i, _)| *i == "alacakaranlik"));
         assert!(
             !THEMES.iter().any(|(i, _)| *i == "acik"),
             "açık tema kaldırıldı"

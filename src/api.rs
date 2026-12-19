@@ -1066,6 +1066,10 @@ pub struct Settings {
     /// Tema kimliği (sabit palet; örn. "koyu", "bordo").
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Animasyonlu tema arka planı hareket etsin mi? (varsayılan açık;
+    /// azaltılmış hareket tercihi ayrıca her zaman önceliklidir).
+    #[serde(default = "default_true")]
+    pub theme_animation: bool,
     /// Kapak kalitesi: "yuksek" (olduğu gibi), "orta" (w342), "dusuk" (w185).
     #[serde(default = "default_cover_quality")]
     pub cover_quality: String,
@@ -1610,6 +1614,7 @@ impl Default for Settings {
             show_home_hero: true,
             watch_party_name: String::new(),
             theme: default_theme(),
+            theme_animation: true,
             cover_quality: default_cover_quality(),
             download_dir: None,
             seen_changelog: String::new(),
@@ -5930,6 +5935,10 @@ mod tests {
         );
         assert!(!old.veilzonsubs_vvc, "VVC varsayılan kapalı");
         assert!(!old.keyboard_focus_ring, "odak halkası varsayılan kapalı");
+        assert!(
+            old.theme_animation,
+            "animasyonlu tema arka planı varsayılan açık"
+        );
         let mut s = Settings::default();
         s.theme = "bordo".into();
         s.show_music_hint = false;

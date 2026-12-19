@@ -659,7 +659,8 @@ impl SettingsView {
 
         let theme_row = adw::ComboRow::new();
         theme_row.set_title("Tema");
-        theme_row.set_subtitle("Koyu renklerde gradyan arka plan, anında uygulanır");
+        theme_row
+            .set_subtitle("Koyu renklerde gradyan veya animasyonlu arka plan, anında uygulanır");
         let theme_names: Vec<&str> = crate::theme::THEMES.iter().map(|(_, n)| *n).collect();
         let theme_model = gtk::StringList::new(&theme_names);
         theme_row.set_model(Some(&theme_model));
@@ -669,6 +670,13 @@ impl SettingsView {
             .unwrap_or(0) as u32;
         theme_row.set_selected(current_theme);
         view_group.add(&theme_row);
+
+        let (theme_anim_row, theme_anim_sw) = crate::ui::components::switch_row(
+            "Animasyonlu Tema Arka Planı",
+            "Animasyonlu temalarda renkler yavaşça süzülür; kapalıysa sabit kalır",
+            settings.theme_animation,
+        );
+        view_group.add(&theme_anim_row);
 
         let (hero_row, hero_sw) = crate::ui::components::switch_row(
             "Ana Sayfa Hero",
@@ -1215,6 +1223,7 @@ impl SettingsView {
             let scale_spin_c = scale_spin.clone();
             let nf_r = news_font_row.clone();
             let theme_r = theme_row.clone();
+            let theme_anim_r = theme_anim_sw.clone();
             let hero_r = hero_sw.clone();
             let auto_fs_cleared_c = auto_fs_cleared.clone();
             let focus_r = focus_sw.clone();
@@ -1269,6 +1278,7 @@ impl SettingsView {
                     .get(theme_r.selected() as usize)
                     .map(|(id, _)| id.to_string())
                     .unwrap_or_else(|| crate::theme::DEFAULT_THEME.to_string());
+                updated.theme_animation = theme_anim_r.is_active();
                 updated.show_home_hero = hero_r.is_active();
                 if auto_fs_cleared_c.get() {
                     updated.default_fansub_template = None;
@@ -1350,6 +1360,8 @@ impl SettingsView {
         news_font_row.connect_selected_notify(move |_| sa_nf());
         let sa_theme = save_all.clone();
         theme_row.connect_selected_notify(move |_| sa_theme());
+        let sa_theme_anim = save_all.clone();
+        theme_anim_sw.connect_active_notify(move |_| sa_theme_anim());
         let sa_hero = save_all.clone();
         hero_sw.connect_active_notify(move |_| sa_hero());
         {

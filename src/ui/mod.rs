@@ -1,3 +1,4 @@
+pub mod animated_bg;
 pub mod brand_icons;
 pub mod changelog;
 pub mod components;

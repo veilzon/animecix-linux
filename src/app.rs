@@ -184,6 +184,8 @@ pub struct RoomSidebar {
 
 pub struct App {
     pub window: adw::ApplicationWindow,
+    /// Animasyonlu temaların arka plan katmanı (statik temalarda şeffaf).
+    pub animated_bg: crate::ui::animated_bg::AnimatedBackground,
     pub stack: gtk::Stack,
     pub back_btn: gtk::Button,
     pub title_label: gtk::Label,
@@ -636,8 +638,14 @@ impl App {
 
         let ops = OperationStack::new();
 
+        let animated_bg = crate::ui::animated_bg::AnimatedBackground::new();
+        let body_layer = gtk::Overlay::new();
+        body_layer.set_child(Some(animated_bg.widget()));
+        body_layer.add_overlay(&body);
+        body_layer.set_measure_overlay(&body, true);
+
         let root_overlay = gtk::Overlay::new();
-        root_overlay.set_child(Some(&body));
+        root_overlay.set_child(Some(&body_layer));
         root_overlay.add_overlay(ops.widget());
         let room_panel = crate::ui::room_panel::RoomPanel::build(&root_overlay);
 
@@ -679,6 +687,7 @@ impl App {
         let initial_metrics = crate::layout::initial_metrics();
         let app_inst = Rc::new(Self {
             window,
+            animated_bg,
             stack: main_stack,
             back_btn,
             title_label,
@@ -922,7 +931,7 @@ impl App {
         app_inst.chain_signals();
         app_inst.apply_ui_scale();
         crate::theme::set_keyboard_focus_ring(app_inst.settings.borrow().keyboard_focus_ring);
-        crate::theme::apply_theme(&app_inst.window, &app_inst.settings.borrow().theme);
+        app_inst.apply_theme_now(&app_inst.settings.borrow().theme);
         app_inst.wire_room_ui();
         {
             // İndirme pompası: kuyruk olaylarını arayüze taşır.
@@ -1036,9 +1045,18 @@ impl App {
         app_inst
     }
 
+    /// Temayı uygular ve animasyonlu arka plan katmanını günceller.
+    fn apply_theme_now(&self, theme_id: &str) {
+        crate::theme::apply_theme(&self.window, theme_id);
+        let animation = self.settings.borrow().theme_animation;
+        self.animated_bg.set_enabled(animation);
+        self.animated_bg.apply_theme(theme_id);
+    }
+
     pub fn clone_ref(&self) -> Rc<Self> {
         Rc::new(Self {
             window: self.window.clone(),
+            animated_bg: self.animated_bg.clone(),
             stack: self.stack.clone(),
             back_btn: self.back_btn.clone(),
             title_label: self.title_label.clone(),
@@ -1859,7 +1877,7 @@ impl App {
                 this.client.save_settings(&new_s);
                 *this.settings.borrow_mut() = new_s.clone();
                 crate::theme::set_keyboard_focus_ring(new_s.keyboard_focus_ring);
-                crate::theme::apply_theme(&this.window, &new_s.theme);
+                this.apply_theme_now(&new_s.theme);
                 this.client.set_welcome_seen(true);
                 this.page_history.borrow_mut().clear();
                 this.page_history.borrow_mut().push(Page::Home);
@@ -1870,7 +1888,7 @@ impl App {
                 this_t.ops.info(&msg, "", std::time::Duration::from_secs(4));
             },
             move |theme_id| {
-                crate::theme::apply_theme(&this_p.window, &theme_id);
+                this_p.apply_theme_now(&theme_id);
             },
         );
         // Döngü kırıcı: görünüm kurulduysa bir daha zorla gösterme.
@@ -3105,7 +3123,7 @@ impl App {
                 }
                 this_save.apply_ui_scale();
                 crate::theme::set_keyboard_focus_ring(new_s.keyboard_focus_ring);
-                crate::theme::apply_theme(&this_save.window, &new_s.theme);
+                this_save.apply_theme_now(&new_s.theme);
                 if new_s.show_home_hero != old_s.show_home_hero {
                     this_save.home_dirty.set(true);
                 }
@@ -3215,7 +3233,7 @@ impl App {
                 *this_wipe.settings.borrow_mut() = defaults.clone();
                 this_wipe.client.set_cf_clearance(&defaults.cf_clearance);
                 crate::theme::set_keyboard_focus_ring(defaults.keyboard_focus_ring);
-                crate::theme::apply_theme(&this_wipe.window, &defaults.theme);
+                this_wipe.apply_theme_now(&defaults.theme);
                 this_wipe.apply_ui_scale();
                 this_wipe
                     .discord_rpc
