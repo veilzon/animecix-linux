@@ -75,7 +75,8 @@
                     font-weight: 450;
                 }
                 .side-selected {
-                    background-color: alpha(@accent_color, 0.18);
+                    /* Seçim vurgusu sidebar_indicator katmanında animasyonla çizilir. */
+                    background-color: transparent;
                 }
                 /* === Daraltılmış sidebar satırları: dolguyu sıfırla === */
                 .side-dock {

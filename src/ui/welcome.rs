@@ -40,6 +40,7 @@ impl WelcomeView {
         on_preview: impl Fn(String) + 'static,
     ) -> gtk::Overlay {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         let flatpak = crate::flatpak::is_flatpak();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 12);

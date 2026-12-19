@@ -49,6 +49,7 @@ pub fn build(stage: &gtk::Overlay, on_open: Rc<dyn Fn()>) -> EpisodeDrawer {
     panel.append(&season_bar);
 
     let scroll = gtk::ScrolledWindow::new();
+    crate::ui::smooth_scroll::attach(&scroll);
     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     scroll.set_vexpand(true);
     scroll.set_hexpand(true);

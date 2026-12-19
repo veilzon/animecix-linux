@@ -11,6 +11,8 @@ pub mod play_quality_dialog;
 pub mod room_panel;
 pub mod row_menu;
 pub mod shortcuts;
+pub mod sidebar_indicator;
+pub mod smooth_scroll;
 pub mod stats_view;
 pub mod views;
 pub mod watch_party;

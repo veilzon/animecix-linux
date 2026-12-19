@@ -95,6 +95,7 @@ pub fn present(
     // Carousel + madde listesi tek kaydırma alanında: fare tekerleği
     // popup'ın her yerinde (video üzerindeyken de) içeriği kaydırır.
     let scroll = gtk::ScrolledWindow::new();
+    crate::ui::smooth_scroll::attach(&scroll);
     scroll.set_hexpand(true);
     scroll.set_vexpand(true);
     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);

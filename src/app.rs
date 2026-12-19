@@ -239,6 +239,9 @@ pub struct App {
     pub sidebar_rows: Rc<RefCell<Vec<(Page, gtk::Button, gtk::Label, String)>>>,
     pub sidebar_collapsed: Rc<Cell<bool>>,
     pub sidebar_box: gtk::Box,
+    /// Sidebar seçim vurgusunu satırların arkasında yüzen katman.
+    pub sidebar_indicator: crate::ui::sidebar_indicator::SidebarIndicator,
+    pub sidebar_layer: gtk::Overlay,
     /// Spotlight yüksekliği (pencereye göre; Lowell hero_h_for_window).
     pub hero_h: Rc<Cell<i32>>,
     /// Ev görünümü kirlendi mi? (view-cache geçersizleme bayrağı)
@@ -630,8 +633,17 @@ impl App {
         content.set_hexpand(true);
         content.append(&header);
         content.append(&main_stack);
+        let sidebar_indicator = crate::ui::sidebar_indicator::SidebarIndicator::new();
+        let sidebar_layer = gtk::Overlay::new();
+        sidebar_layer.set_vexpand(true);
+        sidebar_layer.set_valign(gtk::Align::Fill);
+        sidebar_layer.set_halign(gtk::Align::Start);
+        sidebar_layer.set_hexpand(false);
+        sidebar_layer.set_child(Some(sidebar_indicator.widget()));
+        sidebar_layer.add_overlay(&sidebar_box);
+        sidebar_layer.set_measure_overlay(&sidebar_box, true);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        body.append(&sidebar_box);
+        body.append(&sidebar_layer);
         let sidebar_sep = gtk::Separator::new(gtk::Orientation::Vertical);
         body.append(&sidebar_sep);
         body.append(&content);
@@ -727,6 +739,8 @@ impl App {
             sidebar_rows: Rc::new(RefCell::new(Vec::new())),
             sidebar_collapsed: Rc::new(Cell::new(false)),
             sidebar_box,
+            sidebar_indicator,
+            sidebar_layer,
             hero_h: Rc::new(Cell::new(initial_metrics.hero_h)),
             home_dirty: Rc::new(Cell::new(true)),
             layout_rebuild_gen: Rc::new(Cell::new(0)),
@@ -1048,6 +1062,8 @@ impl App {
     /// Temayı uygular ve animasyonlu arka plan katmanını günceller.
     fn apply_theme_now(&self, theme_id: &str) {
         crate::theme::apply_theme(&self.window, theme_id);
+        self.sidebar_indicator
+            .set_accent(crate::theme::accent_rgb(theme_id));
         let animation = self.settings.borrow().theme_animation;
         self.animated_bg.set_enabled(animation);
         self.animated_bg.apply_theme(theme_id);
@@ -1096,6 +1112,8 @@ impl App {
             sidebar_rows: self.sidebar_rows.clone(),
             sidebar_collapsed: self.sidebar_collapsed.clone(),
             sidebar_box: self.sidebar_box.clone(),
+            sidebar_indicator: self.sidebar_indicator.clone(),
+            sidebar_layer: self.sidebar_layer.clone(),
             hero_h: self.hero_h.clone(),
             home_dirty: self.home_dirty.clone(),
             layout_rebuild_gen: self.layout_rebuild_gen.clone(),
@@ -1284,6 +1302,46 @@ impl App {
                 btn.remove_css_class("side-selected");
             }
         }
+        let btn = self.selected_sidebar_button();
+        self.sync_sidebar_indicator(btn.as_ref(), true);
+    }
+
+    fn selected_sidebar_button(&self) -> Option<gtk::Button> {
+        self.sidebar_rows
+            .borrow()
+            .iter()
+            .find(|(_, btn, _, _)| btn.has_css_class("side-selected"))
+            .map(|(_, btn, _, _)| btn.clone())
+    }
+
+    /// Seçili sidebar satırının göreli konumunu göstergenin hedefi yapar.
+    fn sync_sidebar_indicator(&self, btn: Option<&gtk::Button>, animate: bool) {
+        let rect = btn.and_then(|b| {
+            let bounds = b.compute_bounds(self.sidebar_indicator.widget())?;
+            if bounds.width() < 1.0 || bounds.height() < 1.0 {
+                return None;
+            }
+            Some(crate::ui::sidebar_indicator::IndicatorRect {
+                x: bounds.x() as f64,
+                y: bounds.y() as f64,
+                w: bounds.width() as f64,
+                h: bounds.height() as f64,
+            })
+        });
+        if rect.is_none() && btn.is_some() {
+            // İlk yerleşim henüz tamamlanmadıysa kısa süre sonra tekrar dene.
+            let weak = self.self_weak.borrow().clone();
+            if let Some(weak) = weak {
+                glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+                    if let Some(app) = weak.upgrade() {
+                        let btn = app.selected_sidebar_button();
+                        app.sync_sidebar_indicator(btn.as_ref(), false);
+                    }
+                });
+            }
+            return;
+        }
+        self.sidebar_indicator.select(rect, animate);
     }
 
     /// Daralt/genişlet (Lowell apply_sidebar birebir: kutu genişliği +
@@ -1380,6 +1438,16 @@ impl App {
             }
         }
         crate::layout::refresh(self);
+        // Daralt/genişlet sonrası satır konumları değişir; göstergeyi tazele.
+        let weak = self.self_weak.borrow().clone();
+        if let Some(weak) = weak {
+            glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
+                if let Some(app) = weak.upgrade() {
+                    let btn = app.selected_sidebar_button();
+                    app.sync_sidebar_indicator(btn.as_ref(), false);
+                }
+            });
+        }
     }
 
     pub fn go_back(&self) {
@@ -1526,6 +1594,7 @@ impl App {
         }
         self.header_bar.set_visible(!is_player && !is_welcome);
         self.sidebar_box.set_visible(!is_player && !is_welcome);
+        self.sidebar_layer.set_visible(!is_player && !is_welcome);
         // Ray yüzer; ayraç çizgisi kullanılmaz.
         self.sidebar_sep.set_visible(false);
         self.progress_bars.borrow_mut().clear();
@@ -2385,6 +2454,7 @@ impl App {
 
     fn build_home_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
@@ -2542,6 +2612,7 @@ impl App {
 
     fn build_marathon_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         let this_click = self.clone_ref();
         let this_toggle = self.clone_ref();
         let this_remove = self.clone_ref();
@@ -2684,6 +2755,7 @@ impl App {
 
     fn build_favs_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
@@ -2780,6 +2852,7 @@ impl App {
 
     fn build_history_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
@@ -2828,6 +2901,7 @@ impl App {
 
     fn build_stats_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
@@ -3053,6 +3127,7 @@ impl App {
 
     fn build_settings_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -3395,6 +3470,7 @@ impl App {
     /// Haberler: kart listesi + sayfalayıcı (Lowell uyarlaması).
     fn build_news_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         let cached = self.news.borrow().clone();
         let Some((items, _total, last)) = cached else {
@@ -3522,6 +3598,7 @@ impl App {
         root.append(&titlebar);
 
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -3572,6 +3649,7 @@ impl App {
     /// Hesap sayfası (gecici-yerel): giriş özellikleri derlenmedi.
     fn build_account_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
@@ -3584,6 +3662,7 @@ impl App {
     }
     fn build_calendar_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         let cached = self.calendar.borrow().clone();
         let Some(days) = cached else {
@@ -3834,6 +3913,7 @@ impl App {
     /// Keşfet: tip/sıra filtresi + ızgara + sayfalayıcı (Lowell uyarlaması).
     fn build_kesfet_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.set_margin_top(12);
@@ -3987,6 +4067,7 @@ impl App {
 
     fn build_search_view(&self) -> gtk::ScrolledWindow {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         let results = self.search_results.borrow();
 
@@ -5667,6 +5748,7 @@ impl App {
         root.append(&header);
 
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -6064,6 +6146,21 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0012" {
+        return Some((
+            "Yenilikler (v1.5.0.0012)",
+            vec![
+                "Animasyonlu temalar: Aurora Akışı ve Alacakaranlık ile yavaşça süzülen renkli arka planlar; Ayarlar'dan animasyonlu arka plan kapatılabilir.",
+                "Yumuşak kaydırma: Tüm sayfalarda fare tekerleğiyle kaydırma yumuşatıldı.",
+                "Sidebar: Sayfa değişince seçim vurgusu yeni satıra animasyonla taşınıyor.",
+                "Headerbar: Alt çizgi ve çerçeve kaldırıldı; tema arka planıyla bütünleşti.",
+                "İndirilenler: Aktif indirmelerde duraklat butonunun solunda tahmini kalan süre göstergesi; indirme toast'ı kaldırıldı.",
+                "Tema kontrastı: Açık aksanlı temalarda takip/tik ikonlarının siyah kalması düzeltildi.",
+                "Otomatik çeviri: Seçilen çeviri diğer bölümlerde sorulmadan açılabilir; Ayarlar'daki Otomatik Çeviri satırından kaldırılabilir.",
+                "Klavye Odak Halkası: Ayarlar → Görünüm'de isteğe bağlı ve varsayılan kapalı; açıkken yalnız düğmelerde görünür.",
+            ],
+        ));
+    }
     if v == "1.5.0.0009" {
         return Some((
             "Yenilikler (v1.5.0.0009)",
@@ -6491,6 +6588,10 @@ mod decide_retry_tests {
 
     #[test]
     fn changelog_items_accept_four_part_build() {
+        let (_, items) = super::changelog_items("1.5.0.0012").expect("1.5.0.0012 notları");
+        assert_eq!(items.len(), 8);
+        assert!(items.iter().any(|i| i.contains("Animasyonlu temalar")));
+        assert!(items.iter().any(|i| i.contains("Yumuşak kaydırma")));
         let (_, items) = super::changelog_items("1.5.0.0001").expect("1.5.0.0001 notları");
         assert!(!items.is_empty());
         let (title, items) = super::changelog_items("1.5.0.0006").expect("1.5.0.0006 notları");

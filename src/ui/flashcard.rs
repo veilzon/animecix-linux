@@ -298,6 +298,7 @@ pub fn show_flashcard_wizard(
         head.set_wrap(true);
         vbox.append(&head);
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_vexpand(true);
         let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
         for fs in &commons {
@@ -347,6 +348,7 @@ pub fn show_flashcard_wizard(
         head.add_css_class("title-2");
         vbox.append(&head);
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_vexpand(true);
         let listbox = gtk::Box::new(gtk::Orientation::Vertical, 4);
         for fs in &list {
@@ -465,6 +467,7 @@ fn build_summary(
     let vbox = gtk::Box::new(gtk::Orientation::Vertical, 6);
     vbox.set_margin_top(8);
     let scroll = gtk::ScrolledWindow::new();
+    crate::ui::smooth_scroll::attach(&scroll);
     scroll.set_vexpand(true);
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
     for (pos, &t) in tour.iter().enumerate() {

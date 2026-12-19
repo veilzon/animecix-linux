@@ -174,6 +174,7 @@ impl RoomPanel {
         chat_list.append(&chat_empty);
 
         let chat_scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&chat_scroll);
         chat_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         chat_scroll.set_vexpand(true);
         chat_scroll.set_hexpand(true);

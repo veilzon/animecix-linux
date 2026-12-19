@@ -1,3 +1,23 @@
+# Changelog — v1.5.0.0012
+
+- **Animasyonlu temalar:** Aurora Akışı ve Alacakaranlık; yavaşça süzülen renkli
+  arka planlar. Ayarlar → Görünüm'deki "Animasyonlu Tema Arka Planı" ile
+  kapatılabilir; azaltılmış hareket tercihi ve pencere pasifken otomatik durur.
+- **Yumuşak kaydırma:** Tüm sayfalarda fare tekerleğiyle kaydırma yumuşatıldı;
+  kaydırma çubuğu ve dokunmatik yüzey kaydırması etkilenmez.
+- **Sidebar:** Sayfa değişince seçim vurgusu yeni satıra animasyonla taşınır.
+- **Headerbar:** Alt çizgi ve çerçeve kaldırıldı; tema arka planıyla bütünleşti.
+- **İndirilenler:** Aktif indirmelerde duraklat butonunun hemen solunda tahmini
+  kalan süre göstergesi ("~3 dk kaldı"); sırada, duraklatılmış veya tamamlanmış
+  indirmelerde gizli. İndirme sürerken çıkan alt toast kaldırıldı.
+- **Tema kontrastı:** Açık aksanlı temalarda takip/tik ikonlarının siyah
+  kalması düzeltildi; aksan üzerindeki ön plan rengi otomatik seçiliyor.
+- **Otomatik çeviri:** Çeviri seçerken "Diğer bölümler için de bu çeviriyi
+  otomatik aç" tiki eklendi; seçim diğer bölümlerde sorulmadan uygulanır ve
+  Ayarlar'daki "Otomatik Çeviri" satırından kaldırılabilir.
+- **Klavye odak halkası:** Ayarlar → Görünüm'de isteğe bağlı "Klavye Odak
+  Halkası" ayarı (varsayılan kapalı); açıkken yalnız düğmelerde görünür.
+
 # Changelog — v1.5.0.0009 (güncel sürüm notları)
 
 - **Modern arayüz:** Yüzen yan menü rayı, sinematik hero (meta çipleri +

@@ -46,6 +46,7 @@ fn episode_filter_matches(
 impl App {
     pub(crate) fn build_episodes_view(&self, title: &Title, eps: &[Episode]) -> gtk::Overlay {
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroll.add_css_class("clear-scroll");
 
@@ -899,6 +900,7 @@ impl App {
                         box_.append(&b);
                     }
                     let scroll = gtk::ScrolledWindow::new();
+                    crate::ui::smooth_scroll::attach(&scroll);
                     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
                     scroll.set_max_content_height(320);
                     scroll.set_propagate_natural_height(true);

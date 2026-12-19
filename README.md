@@ -22,7 +22,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 
 ## Özellikler
 
-- **Yan menü**: Ana Sayfa, Keşfet, Favoriler, Maraton, Geçmiş, İstatistikler, Takvim, Haberler, İndirilenler, Ayarlar ve Kısayollar tek tıkla; daraltınca sadece simgeler kalır
+- **Yan menü**: Ana Sayfa, Keşfet, Favoriler, Maraton, Geçmiş, İstatistikler, Takvim, Haberler, İndirilenler, Ayarlar ve Kısayollar tek tıkla; daraltınca sadece simgeler kalır, seçim vurgusu sayfa değişince animasyonla taşınır
 - **Ana sayfa**: tam genişlikte öne çıkan (hero) öneri, iskelet yükleme, kaldığın bölümler (Devam rafı, sayfalanmaz) ve sayfalı raflar
 - **Keşfet / Takvim / Haberler**: tür-sıralama filtreli katalog, ad/alternatif ad/bölüm aramalı ve takip edilebilir yayın takvimi, uygulama içi haberler (yazı boyu ayarlanabilir)
 - **10 koyu tema**: Koyu, Bordo, Orman, Lacivert, Mor, Aurora, Gün Batımı, Neon ve iki animasyonlu tema (Aurora Akışı, Alacakaranlık); karşılama ekranında canlı önizleme, Ayarlar'dan animasyonlu arka planı kapatma
@@ -45,6 +45,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **Arayüz ölçeği**: %100–%125 arası serbest değer, anında uygulanır
 - **Ayarlar**: tema, donanım hızlandırma, kısayollar, haber yazı boyu, indirme klasörü, Discord RPC, yayın takibi, masaüstü başlatıcı, veri dışa/içe aktarma, önceki yedeklere dönüş
 - **Hızlı yükleme**: Kapaklar paralel yüklenir; sayfalar ve bölümler hızlı açılır
+- **Yumuşak kaydırma**: Tüm sayfalarda fare tekerleğiyle kaydırma akıcılaştırıldı
 
 ---
 

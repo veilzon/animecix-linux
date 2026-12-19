@@ -243,7 +243,7 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
          button.flat.suggested-action {{ color: #FFFFFF; }}\n\
          headerbar {{ background-color: {base}; \
          background-image: linear-gradient(135deg, {o1}, {o2}); \
-         border-bottom: 1px solid alpha(#FFFFFF, 0.07); }}\n\
+         border: none; box-shadow: none; }}\n\
          headerbar button.flat {{ color: #FFFFFF; }}\n\
          headerbar button.titlebutton {{ background-color: alpha(#FFFFFF, 0.07); \
          border: 1px solid alpha(#FFFFFF, 0.10); border-radius: 999px; \
@@ -269,7 +269,10 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
     );
     if is_animated_theme(id) {
         // Animasyonlu temalarda arka plan katmanı headerbar'ın altından görünür.
-        css.push_str("headerbar { background-color: transparent; background-image: none; }\n");
+        css.push_str(
+            "headerbar { background-color: transparent; background-image: none; \
+             border: none; box-shadow: none; }\n",
+        );
     }
     if focus_enabled {
         css.push_str(
@@ -498,6 +501,10 @@ mod tests {
                 "{id}: aksan/taban kontrastı yetersiz"
             );
             let css = theme_css(id);
+            assert!(
+                !css.contains("border-bottom: 1px solid alpha(#FFFFFF"),
+                "{id}: headerbar alt çizgisi olmamalı"
+            );
             assert!(
                 css.contains("headerbar { background-color: transparent;"),
                 "{id}: headerbar şeffaf olmalı"

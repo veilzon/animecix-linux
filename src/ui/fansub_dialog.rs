@@ -42,6 +42,7 @@ pub fn show_fansub_dialog(
     vbox.append(&subtitle);
 
     let scrolled = gtk::ScrolledWindow::new();
+    crate::ui::smooth_scroll::attach(&scrolled);
     scrolled.set_vexpand(true);
     scrolled.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
 

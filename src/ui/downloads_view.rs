@@ -336,6 +336,7 @@ impl DownloadsView {
     ) -> (gtk::ScrolledWindow, HashMap<String, DlRow>) {
         let mut rows: HashMap<String, DlRow> = HashMap::new();
         let scroll = gtk::ScrolledWindow::new();
+        crate::ui::smooth_scroll::attach(&scroll);
         scroll.add_css_class("clear-scroll");
         scroll.set_hexpand(true);
         scroll.set_vexpand(true);
