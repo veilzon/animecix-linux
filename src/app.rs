@@ -6146,11 +6146,11 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
-    if v == "1.5.0.0012" {
+    if v == "1.5.0.0013" {
         return Some((
-            "Yenilikler (v1.5.0.0012)",
+            "Yenilikler (v1.5.0.0013)",
             vec![
-                "Animasyonlu temalar: Aurora Akışı ve Alacakaranlık ile yavaşça süzülen renkli arka planlar; Ayarlar'dan animasyonlu arka plan kapatılabilir.",
+                "Animasyonlu temalar: Aurora Akışı ve Alacakaranlık; GPU üzerinde çizilen, belirgin şekilde süzülen renkli arka planlar; Ayarlar'dan kapatılabilir.",
                 "Yumuşak kaydırma: Tüm sayfalarda fare tekerleğiyle kaydırma yumuşatıldı.",
                 "Sidebar: Sayfa değişince seçim vurgusu yeni satıra animasyonla taşınıyor.",
                 "Headerbar: Alt çizgi ve çerçeve kaldırıldı; tema arka planıyla bütünleşti.",
@@ -6588,7 +6588,7 @@ mod decide_retry_tests {
 
     #[test]
     fn changelog_items_accept_four_part_build() {
-        let (_, items) = super::changelog_items("1.5.0.0012").expect("1.5.0.0012 notları");
+        let (_, items) = super::changelog_items("1.5.0.0013").expect("1.5.0.0013 notları");
         assert_eq!(items.len(), 8);
         assert!(items.iter().any(|i| i.contains("Animasyonlu temalar")));
         assert!(items.iter().any(|i| i.contains("Yumuşak kaydırma")));

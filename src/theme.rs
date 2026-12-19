@@ -163,12 +163,12 @@ pub fn animated_spec(theme_id: &str) -> Option<AnimatedSpec> {
         "aurora_akisi" => Some(AnimatedSpec {
             base: "#060A16",
             blobs: ["#34D399", "#22D3EE", "#8B5CF6", "#F472B6"],
-            period_secs: 32.0,
+            period_secs: 20.0,
         }),
         "alacakaranlik" => Some(AnimatedSpec {
             base: "#140A12",
             blobs: ["#FB7185", "#F59E0B", "#A855F7", "#EC4899"],
-            period_secs: 36.0,
+            period_secs: 24.0,
         }),
         _ => None,
     }

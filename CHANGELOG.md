@@ -1,8 +1,9 @@
-# Changelog — v1.5.0.0012
+# Changelog — v1.5.0.0013
 
-- **Animasyonlu temalar:** Aurora Akışı ve Alacakaranlık; yavaşça süzülen renkli
-  arka planlar. Ayarlar → Görünüm'deki "Animasyonlu Tema Arka Planı" ile
-  kapatılabilir; azaltılmış hareket tercihi ve pencere pasifken otomatik durur.
+- **Animasyonlu temalar:** Aurora Akışı ve Alacakaranlık; GPU üzerinde çizilen,
+  belirgin şekilde süzülen renkli arka planlar. Ayarlar → Görünüm'deki
+  "Animasyonlu Tema Arka Planı" ile kapatılabilir; azaltılmış hareket tercihi
+  ve pencere görünmezken otomatik durur.
 - **Yumuşak kaydırma:** Tüm sayfalarda fare tekerleğiyle kaydırma yumuşatıldı;
   kaydırma çubuğu ve dokunmatik yüzey kaydırması etkilenmez.
 - **Sidebar:** Sayfa değişince seçim vurgusu yeni satıra animasyonla taşınır.

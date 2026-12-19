@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0012
+Version:        1.5.0.0013
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -121,8 +121,8 @@ fi
 %{_datadir}/animecix
 
 %changelog
-* Sat Dec 19 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0012-1
-- AnimeciX 1.5.0.0012 paketi
+* Sat Dec 19 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0013-1
+- AnimeciX 1.5.0.0013 paketi
 - Animasyonlu temalar, yumusak kaydirma ve sidebar secim animasyonu
 - Kalan sure gostergesi, ikon kontrast duzeltmesi ve otomatik ceviri
 
