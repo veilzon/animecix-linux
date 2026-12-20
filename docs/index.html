@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>AnimeciX · Linux için anime, dizi ve film</title>
-<meta name="description" content="Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar ve çevrimdışı indirme.">
-<meta name="keywords" content="anime, linux, gtk4, libadwaita, flatpak, appimage, mpv, anime4k, animasyonlu tema, anime indirme">
+<meta name="description" content="Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar, fansub seçimi ve çevrimdışı indirme.">
+<meta name="keywords" content="anime, linux, gtk4, libadwaita, flatpak, appimage, mpv, anime4k, animasyonlu tema, fansub seçimi, anime indirme">
 <meta name="author" content="veilzon">
 <meta name="theme-color" content="#0B070D">
 <link rel="icon" type="image/png" href="assets/icon.png">
@@ -48,7 +48,7 @@
   "softwareVersion": "1.5.0.0015",
   "dateModified": "2026-12-20",
   "inLanguage": "tr",
-  "description": "Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar ve çevrimdışı indirme.",
+  "description": "Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar, fansub seçimi ve çevrimdışı indirme.",
   "url": "https://veilzon.github.io/animecix-linux/",
   "downloadUrl": "https://github.com/veilzon/animecix-linux/releases/latest",
   "screenshot": "https://veilzon.github.io/animecix-linux/assets/screenshots/home.webp",
@@ -59,7 +59,7 @@
     "Anime4K yükseltme",
     "10 tema ve animasyonlu arka planlar",
     "Birlikte İzle (4 kişiye kadar)",
-    "Otomatik altyazı çevirisi",
+    "Fansub seçimi ve otomatik açma",
     "Çevrimdışı indirme ve toplu indirme",
     "İzleme geçmişi, favoriler ve yayın takvimi"
   ],
@@ -268,8 +268,8 @@
             <li>
               <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#monitor"></use></svg></span>
               <div>
-                <strong>Otomatik çeviri</strong>
-                <span>Seçtiğin altyazı diğer bölümlerde de açılır.</span>
+                <strong>Fansub seçimi</strong>
+                <span>Beğendiğin fansub sonraki bölümlerde de açılır.</span>
               </div>
             </li>
           </ul>
@@ -346,7 +346,7 @@
       <div class="section-head" data-reveal>
         <p class="eyebrow">Öne çıkanlar</p>
         <h2 id="highlights-title">İzlemeyi keyfe dönüştüren özellikler.</h2>
-        <p>Süzülen renkli temalar, arkadaşlarla senkron izleme, akıllı indirmeler ve otomatik altyazı çevirisi.</p>
+        <p>Süzülen renkli temalar, arkadaşlarla senkron izleme, akıllı indirmeler ve fansub seçimi.</p>
       </div>
       <div class="new-grid">
         <article class="new-card" data-reveal>
@@ -365,9 +365,16 @@
             <p>En fazla dört kişiyle senkron izle. Oda sohbeti ve bas-konuş ses dahil; hesap açmak gerekmez.</p>
           </div>
           <div class="together-demo" aria-hidden="true">
-            <div class="together-avatars"><span>H</span><span>M</span><span>S</span><span>+1</span></div>
-            <div class="together-meta"><strong>Oda kodu · K4M2</strong><span>4 kişi senkron izliyor</span></div>
-            <span class="together-live"><svg class="icon"><use href="assets/icons.svg#play"></use></svg>Canlı</span>
+            <div class="together-top">
+              <div class="together-avatars"><span>H</span><span>M</span><span>S</span><span>+1</span></div>
+              <div class="together-meta"><strong>4 kişi senkron izliyor</strong><span>Davet kodunu paylaş</span></div>
+              <span class="together-live"><svg class="icon"><use href="assets/icons.svg#play"></use></svg>Canlı</span>
+            </div>
+            <div class="together-code">
+              <span class="together-code__label">Davet kodu</span>
+              <code class="together-code__value" dir="ltr">eyJ2ZXJzaW9uIjoxLCJyb29tIjoiYTFiMmMzZDRlNWY2ZzdoOCIsImhvc3RfYWRkciI6IjEwMC42NC4wLjE6NDc4MjAiLCJ0b2tlbiI6ImV5SmhiR2NpT2lKSVV6STFOaUo5LnJvb20taW52aXRlIn0</code>
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#copy"></use></svg>
+            </div>
           </div>
         </article>
         <article class="new-card" data-reveal>
@@ -389,17 +396,34 @@
         </article>
         <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Otomatik çeviri</h3>
-            <p>Bir bölümde seçtiğin altyazı çevirisi diğer bölümlerde de otomatik açılır. İstersen Ayarlar'daki Otomatik Çeviri satırından kaldırabilirsin.</p>
+            <h3>Fansub seçimi</h3>
+            <p>Beğendiğin fansubu seçerken “Diğer bölümler için de bu çeviriyi otomatik aç” kutusunu işaretle; sonraki bölümlerde sorulmadan o fansub açılır. İstersen Ayarlar'daki Otomatik Çeviri satırından kaldırabilirsin.</p>
           </div>
-          <div class="subtitle-demo" aria-hidden="true">
-            <div class="subtitle-line">
-              <span class="subtitle-tag">Türkçe altyazı</span>
-              <span class="subtitle-text">Seni bulduğuma sevindim.</span>
+          <div class="fansub-demo" aria-hidden="true">
+            <div class="fansub-head">
+              <span class="fansub-title">Çeviri Seç</span>
+              <span class="fansub-sub">Horimiya · S01E02</span>
             </div>
-            <div class="subtitle-auto">
-              <svg class="icon"><use href="assets/icons.svg#check"></use></svg>
-              <span>Sonraki bölümlerde de aç</span>
+            <div class="fansub-list">
+              <div class="fansub-row is-selected">
+                <span class="fansub-radio"></span>
+                <span class="fansub-name">Kirigana</span>
+                <span class="fansub-rating"><svg class="icon"><use href="assets/icons.svg#star"></use></svg>4.6</span>
+              </div>
+              <div class="fansub-row">
+                <span class="fansub-radio"></span>
+                <span class="fansub-name">Wolwead</span>
+                <span class="fansub-rating"><svg class="icon"><use href="assets/icons.svg#star"></use></svg>4.2</span>
+              </div>
+              <div class="fansub-row">
+                <span class="fansub-radio"></span>
+                <span class="fansub-name">VeilzonSubs</span>
+                <span class="fansub-badge">Yeni</span>
+              </div>
+            </div>
+            <div class="fansub-auto">
+              <span class="fansub-check"><svg class="icon"><use href="assets/icons.svg#check"></use></svg></span>
+              <span>Diğer bölümler için de bu çeviriyi otomatik aç</span>
             </div>
           </div>
         </article>
@@ -696,6 +720,13 @@ sudo emerge -av media-video/animecix</code></pre>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
           <p>6 bağlantı, kaldığı yerden devam ve toplu indirme. İndirilenlerde tahmini kalan süre gösterilir. Klasörü Ayarlar'dan seç.</p>
+        </details>
+        <details name="faq">
+          <summary>
+            <span>Fansub seçimi nasıl çalışıyor?</span>
+            <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
+          </summary>
+          <p>Bir bölüme tıkladığında “Çeviri Seç” penceresi açılır; Kirigana, Wolwead, VeilzonSubs gibi fansubları puanlarıyla listeler. “Diğer bölümler için de bu çeviriyi otomatik aç” kutusunu işaretlersen sonraki bölümlerde sorulmadan o fansub açılır. İstersen Ayarlar'daki Otomatik Çeviri satırından kaldırabilirsin.</p>
         </details>
         <details name="faq">
           <summary>
