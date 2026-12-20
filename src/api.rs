@@ -408,7 +408,7 @@ impl Title {
 
 /// `base` başlığının dolu alanlarını korur, boş alanları `extra`'dan tamamlar.
 /// Zenginleştirme önbelleği ve arama sonuçları için kullanılır.
-fn merge_missing_title(base: &Title, extra: &Title) -> Title {
+pub(crate) fn merge_missing_title(base: &Title, extra: &Title) -> Title {
     let mut out = base.clone();
     if out.name.is_empty() {
         out.name = extra.name.clone();
@@ -693,7 +693,7 @@ pub struct Clip {
     #[serde(default)]
     pub season: u64,
     #[serde(default)]
-    pub episode: u64,
+    pub episode: f64,
     #[serde(default)]
     pub likes: u64,
     #[serde(default)]
@@ -1693,8 +1693,46 @@ fn encode_stored_image(raw: &[u8]) -> Vec<u8> {
     raw.to_vec()
 }
 
+/// HTML/hata gövdesi veya boş baytı görsel sanmayı önler.
+fn looks_like_image(bytes: &[u8]) -> bool {
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return true; // JPEG
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return true;
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return true;
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return true;
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        return true; // AVIF/HEIC vb.
+    }
+    false
+}
+
+fn write_file_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "cover".to_string());
+    let tmp = path.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), n));
+    std::fs::write(&tmp, data)?;
+    match std::fs::rename(&tmp, path) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
 fn decode_stored_image(stored: &[u8]) -> Option<Vec<u8>> {
-    Some(stored.to_vec())
+    looks_like_image(stored).then(|| stored.to_vec())
 }
 
 impl Client {
@@ -2055,6 +2093,18 @@ impl Client {
         Ok(cats)
     }
 
+    fn parse_search_results(d: &serde_json::Value) -> Vec<Title> {
+        let mut out = Vec::new();
+        if let Some(results) = d["results"].as_array() {
+            for r in results {
+                if let Some(t) = Title::from_value(r) {
+                    out.push(t);
+                }
+            }
+        }
+        out
+    }
+
     pub fn search(&self, q: &str) -> Result<Vec<Title>, String> {
         let key = format!("search:{q}");
         let d = self.cache_get(&key, 300, |http| {
@@ -2068,15 +2118,29 @@ impl Client {
                 .json()
                 .map_err(|e| e.to_string())
         })?;
-        let mut out = Vec::new();
-        if let Some(results) = d["results"].as_array() {
-            for r in results {
-                if let Some(t) = Title::from_value(r) {
-                    out.push(t);
-                }
-            }
+        Ok(Self::parse_search_results(&d))
+    }
+
+    /// Ağa çıkmadan yalnız bellek/disk arama önbelleğinden sonuç okur.
+    fn search_cached(&self, q: &str) -> Option<Vec<Title>> {
+        let key = format!("search:{q}");
+        let now = now_secs();
+        let mem = {
+            let cache = self.cache.lock().ok()?;
+            cache
+                .get(&key)
+                .filter(|(ts, _)| now.saturating_sub(*ts) <= 7 * 24 * 3600)
+                .map(|(_, v)| v.clone())
+        };
+        if let Some(v) = mem {
+            return Some(Self::parse_search_results(&v));
         }
-        Ok(out)
+        let (ts, v) = self.disk_api_load(&key)?;
+        if now.saturating_sub(ts) <= 7 * 24 * 3600 {
+            Some(Self::parse_search_results(&v))
+        } else {
+            None
+        }
     }
 
     fn u64_field(v: &serde_json::Value, key: &str) -> u64 {
@@ -3673,12 +3737,14 @@ impl Client {
             if now.saturating_sub(disk_ts) < IMG_TTL_SECS {
                 if let Ok(stored) = std::fs::read(&disk_path) {
                     if let Some(raw) = decode_stored_image(&stored) {
-                        // Sıcak dosyayı süpürmeden koru (mtime = LRU).
+                        // Sıcak ve geçerli dosyayı süpürmeden koru (mtime = LRU).
                         if let Ok(f) = std::fs::File::options().write(true).open(&disk_path) {
                             let _ = f.set_modified(SystemTime::now());
                         }
                         return Some(raw);
                     }
+                    // Bozuk/HTML eski cache dosyası kalıcı olmasın.
+                    let _ = std::fs::remove_file(&disk_path);
                 }
             }
         }
@@ -3689,18 +3755,26 @@ impl Client {
             .get(url)
             .timeout(12)
             .send()
-            .ok()?
-            .bytes()
             .ok()
-            .map(|b| b.to_vec());
+            .and_then(|r| r.error_for_status().ok())
+            .and_then(|r| r.bytes().ok())
+            .filter(|b| looks_like_image(b));
         if std::env::var_os("ANIMECIX_BENCH").is_some() {
             let host = url.split('/').nth(2).unwrap_or(url);
             eprintln!("[bench] img {} -> {:.1?}ms", host, t0.elapsed());
         }
         if let Some(ref data) = out {
-            let _ = std::fs::write(&disk_path, encode_stored_image(data));
+            if let Some(parent) = disk_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = write_file_atomic(&disk_path, encode_stored_image(data).as_slice());
         }
         out
+    }
+
+    /// İndirilen bayt sonradan çözülemezse (yarım/bozuk dosya) disk cache'ini düşür.
+    pub fn invalidate_cached_image(&self, url: &str) {
+        let _ = std::fs::remove_file(self.img_cache_path(url));
     }
 
     pub fn warmup(&self) {
@@ -3813,17 +3887,56 @@ impl Client {
             .map(|v| Self::migrate_state(&v))
             .unwrap_or_default();
         let mut changed = false;
+        let mut known: HashMap<u64, Title> = HashMap::new();
+        {
+            let titles = st
+                .marathon
+                .iter()
+                .map(|m| &m.title)
+                .chain(st.saved.iter())
+                .chain(st.history.iter().map(|h| &h.title));
+            for t in titles {
+                if t.id == 0 {
+                    continue;
+                }
+                match known.get_mut(&t.id) {
+                    Some(cur) => {
+                        // known yalnız hidrasyon ipucu; kalıcı değişiklik
+                        // aşağıdaki asıl kayıtlarda işaretlenir.
+                        let _ = Self::merge_title_from_source(cur, t);
+                    }
+                    None => {
+                        known.insert(t.id, t.clone());
+                    }
+                }
+            }
+        }
         for m in &mut st.marathon {
+            if let Some(src) = known.get(&m.title.id) {
+                if Self::merge_title_from_source(&mut m.title, src) {
+                    changed = true;
+                }
+            }
             if self.hydrate_title(&mut m.title) {
                 changed = true;
             }
         }
         for s in &mut st.saved {
+            if let Some(src) = known.get(&s.id) {
+                if Self::merge_title_from_source(s, src) {
+                    changed = true;
+                }
+            }
             if self.hydrate_title(s) {
                 changed = true;
             }
         }
         for h in &mut st.history {
+            if let Some(src) = known.get(&h.title.id) {
+                if Self::merge_title_from_source(&mut h.title, src) {
+                    changed = true;
+                }
+            }
             if self.hydrate_title(&mut h.title) {
                 changed = true;
             }
@@ -3990,57 +4103,55 @@ impl Client {
         st
     }
 
-    fn hydrate_title(&self, t: &mut Title) -> bool {
-        let complete = !t.name.is_empty()
-            && t.title_type.is_some()
-            && t.year.is_some()
-            && t.season_count.is_some();
-        if complete {
+    fn title_incomplete(t: &Title) -> bool {
+        t.name.trim().is_empty()
+            || t.poster.as_deref().is_none_or(|p| p.trim().is_empty())
+            || t.title_type.is_none()
+            || t.year.is_none()
+            || t.season_count.is_none()
+    }
+
+    /// Kaynak başlıktan eksik alanları doldurur; indirme klasörü adının
+    /// sanitize edilmiş hali (`K-On__`) gerçek adla (`K-On!!`) değiştirilir.
+    fn merge_title_from_source(t: &mut Title, src: &Title) -> bool {
+        let mut merged = merge_missing_title(t, src);
+        let current = t.name.trim();
+        let src_name = src.name.trim();
+        if !src_name.is_empty() && merged.name == t.name {
+            if current.is_empty()
+                || (crate::download::sanitize_filename(src_name) == current && src_name != current)
+            {
+                merged.name = src.name.clone();
+            }
+        }
+        if merged != *t {
+            *t = merged;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn hydrate_title(&self, t: &mut Title) -> bool {
+        if !Self::title_incomplete(t) {
             return false;
         }
         let mut changed = false;
         if let Some(src) = self.cached_title_by_id(t.id) {
-            if t.name.is_empty() {
-                t.name = src.name;
-                changed = true;
-            }
-            if t.poster.is_none() {
-                t.poster = src.poster;
-            }
-            if t.title_type.is_none() {
-                t.title_type = src.title_type;
-            }
-            if t.year.is_none() {
-                t.year = src.year;
-            }
-            if t.season_count.is_none() {
-                t.season_count = src.season_count;
-            }
-            if t.description.is_none() {
-                t.description = src.description;
-            }
-            return changed;
+            changed |= Self::merge_title_from_source(t, &src);
         }
-        if t.name.is_empty() {
+        if Self::title_incomplete(t) && t.id != 0 {
+            if let Some(results) = self.search_cached(&t.id.to_string()) {
+                if let Some(src) = results.into_iter().find(|x| x.id == t.id) {
+                    changed |= Self::merge_title_from_source(t, &src);
+                }
+            }
+        }
+        // Eski davranış: adı tamamen boş kayıtlar için ağ araması.
+        if Self::title_incomplete(t) && t.name.trim().is_empty() && t.id != 0 {
             if let Ok(results) = self.search(&t.id.to_string()) {
                 if let Some(src) = results.into_iter().find(|x| x.id == t.id) {
-                    t.name = src.name;
-                    if t.poster.is_none() {
-                        t.poster = src.poster;
-                    }
-                    if t.title_type.is_none() {
-                        t.title_type = src.title_type;
-                    }
-                    if t.year.is_none() {
-                        t.year = src.year;
-                    }
-                    if t.season_count.is_none() {
-                        t.season_count = src.season_count;
-                    }
-                    if t.description.is_none() {
-                        t.description = src.description;
-                    }
-                    changed = true;
+                    changed |= Self::merge_title_from_source(t, &src);
                 }
             }
         }
@@ -4392,11 +4503,35 @@ impl Client {
 
     pub fn add_history(&self, t: &Title, e: &Episode) {
         let mut st = self.load_state();
-        st.history.retain(|h| h.title.id != t.id);
+        let existing = st
+            .history
+            .iter()
+            .find(|h| h.title.id == t.id)
+            .map(|h| h.title.clone())
+            .or_else(|| st.saved.iter().find(|x| x.id == t.id).cloned())
+            .or_else(|| {
+                st.marathon
+                    .iter()
+                    .find(|m| m.title.id == t.id)
+                    .map(|m| m.title.clone())
+            });
+        let mut title = t.clone();
+        if let Some(old) = existing {
+            let incoming_weak = title.name.trim().is_empty()
+                || title.poster.as_deref().is_none_or(|p| p.trim().is_empty())
+                || title.title_type.is_none();
+            title = if incoming_weak {
+                merge_missing_title(&old, &title)
+            } else {
+                merge_missing_title(&title, &old)
+            };
+        }
+        let _ = self.hydrate_title(&mut title);
+        st.history.retain(|h| h.title.id != title.id);
         st.history.insert(
             0,
             HistoryEntry {
-                title: t.clone(),
+                title,
                 episode: e.clone(),
                 ts: SystemTime::now()
                     .duration_since(UNIX_EPOCH)
@@ -4646,6 +4781,21 @@ mod tests {
         assert_eq!(clip.start, 1141.0);
         assert_eq!(clip.end, 1167.0);
         assert_eq!(clip.views, 26);
+    }
+
+    #[test]
+    fn clip_feed_parses_fractional_episode() {
+        let v = serde_json::json!({
+            "items": [{
+                "id": "half",
+                "video_url": "https://example.test/half.mp4",
+                "episode": 4.5,
+                "season": 1
+            }]
+        });
+        let feed: ClipFeed = serde_json::from_value(v).unwrap();
+        assert_eq!(feed.items.len(), 1);
+        assert_eq!(feed.items[0].episode, 4.5);
     }
 
     fn use_isolated_state() {
@@ -5576,6 +5726,158 @@ mod tests {
     }
 
     #[test]
+    fn history_hydrates_kon_from_cached_search_and_fixes_name() {
+        use_isolated_state();
+        let _g = STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let c = Client::new();
+        let id: u64 = 999_988;
+        let mut dir = dirs_cache_or_home();
+        dir.push(".cache/animecix/api");
+        std::fs::create_dir_all(&dir).ok();
+        let search_path = dir.join(format!("search_{id}.json"));
+        let ts = now_secs();
+        let json = format!(
+            r#"{{"results":[{{"id":{id},"name":"K-On!!","title_type":"anime","year":2009,"season_count":2,"poster":"https://image.tmdb.org/t/p/original/kon.jpg"}}]}}"#
+        );
+        std::fs::write(&search_path, format!("{ts}\n{json}")).ok();
+
+        let mut st = c.load_state();
+        st.history.push(HistoryEntry {
+            title: Title {
+                id,
+                name: "K-On__".into(),
+                ..Default::default()
+            },
+            episode: Episode {
+                season: 2,
+                episode: 3,
+                name: "Davulcu!".into(),
+            },
+            ts,
+        });
+        c.save_state(&st);
+
+        let loaded = c.load_state();
+        let h = loaded
+            .history
+            .iter()
+            .find(|h| h.title.id == id)
+            .expect("geçmiş kaydı");
+        assert_eq!(
+            h.title.name, "K-On!!",
+            "sanitize klasör adı gerçek adla dönmeli"
+        );
+        assert_eq!(
+            h.title.poster.as_deref(),
+            Some("https://image.tmdb.org/t/p/original/kon.jpg")
+        );
+        assert_eq!(h.title.title_type.as_deref(), Some("anime"));
+        assert_eq!(h.title.year, Some(2009));
+
+        c.remove_history_items(&[id]);
+        let _ = std::fs::remove_file(&search_path);
+    }
+
+    #[test]
+    fn history_hydrates_from_rich_marathon_entry() {
+        use_isolated_state();
+        let _g = STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let c = Client::new();
+        let id: u64 = 999_986;
+        let ts = now_secs();
+        let rich = Title {
+            id,
+            name: "K-On!!".into(),
+            year: Some(2009),
+            title_type: Some("anime".into()),
+            poster: Some("https://image.tmdb.org/t/p/original/kon.jpg".into()),
+            season_count: Some(2),
+            ..Default::default()
+        };
+        let mut st = c.load_state();
+        st.marathon.push(MarathonItem {
+            title: rich,
+            completed: false,
+            added_at: ts,
+        });
+        st.history.push(HistoryEntry {
+            title: Title {
+                id,
+                name: "K-On__".into(),
+                ..Default::default()
+            },
+            episode: Episode {
+                season: 2,
+                episode: 3,
+                name: "Davulcu!".into(),
+            },
+            ts,
+        });
+        c.save_state(&st);
+
+        let loaded = c.load_state();
+        let h = loaded
+            .history
+            .iter()
+            .find(|h| h.title.id == id)
+            .expect("geçmiş kaydı");
+        assert_eq!(h.title.name, "K-On!!");
+        assert_eq!(
+            h.title.poster.as_deref(),
+            Some("https://image.tmdb.org/t/p/original/kon.jpg")
+        );
+
+        let mut st2 = c.load_state();
+        st2.history.retain(|h| h.title.id != id);
+        st2.marathon.retain(|m| m.title.id != id);
+        c.save_state(&st2);
+    }
+
+    #[test]
+    fn add_history_preserves_rich_title_on_skeleton_update() {
+        use_isolated_state();
+        let _g = STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let c = Client::new();
+        let id: u64 = 999_987;
+        let ep = Episode {
+            season: 2,
+            episode: 3,
+            name: "Davulcu!".into(),
+        };
+        let rich = Title {
+            id,
+            name: "K-On!!".into(),
+            year: Some(2009),
+            title_type: Some("anime".into()),
+            poster: Some("https://image.tmdb.org/t/p/original/kon.jpg".into()),
+            season_count: Some(2),
+            ..Default::default()
+        };
+        c.add_history(&rich, &ep);
+        let skeleton = Title {
+            id,
+            name: "K-On__".into(),
+            ..Default::default()
+        };
+        c.add_history(&skeleton, &ep);
+
+        let st = c.load_state();
+        let h = st
+            .history
+            .iter()
+            .find(|h| h.title.id == id)
+            .expect("geçmiş kaydı");
+        assert_eq!(h.title.name, "K-On!!");
+        assert_eq!(
+            h.title.poster.as_deref(),
+            Some("https://image.tmdb.org/t/p/original/kon.jpg")
+        );
+        assert_eq!(h.title.title_type.as_deref(), Some("anime"));
+
+        c.remove_history_items(&[id]);
+    }
+
+    #[test]
     fn watched_legacy_json_defaults_new_fields() {
         let w: Watched = serde_json::from_str(r#"{"title_id":1,"episode":2,"season":3}"#).unwrap();
         assert_eq!(w.title_name, None);
@@ -5802,7 +6104,8 @@ mod tests {
     #[test]
     fn stored_image_raw_roundtrip() {
         // zstd kaldırıldı: kapak baytları ham tutulur.
-        let raw = vec![0xAB; 4096];
+        let mut raw = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        raw.extend_from_slice(&[0xAB; 4092]);
         let enc = encode_stored_image(&raw);
         assert_eq!(enc, raw, "ham bayt aynen yazılmalı");
         assert_eq!(decode_stored_image(&enc).as_deref(), Some(raw.as_slice()));
@@ -5810,10 +6113,22 @@ mod tests {
 
     #[test]
     fn stored_image_legacy_raw_passthrough() {
-        // Disk dosyaları ham okunur.
+        // Disk dosyaları ham okunur; HTML/boş gövde görsel sayılmaz.
         let raw = vec![1, 2, 3, 4, 5];
-        assert_eq!(decode_stored_image(&raw).as_deref(), Some(raw.as_slice()));
-        assert!(decode_stored_image(&[]).is_some());
+        assert!(decode_stored_image(&raw).is_none());
+        assert!(decode_stored_image(&[]).is_none());
+        assert!(decode_stored_image(b"<html>301 Moved Permanently</html>").is_none());
+        assert!(decode_stored_image(b"\x89PNG\r\n\x1a\n").is_some());
+        assert!(decode_stored_image(b"RIFF0000WEBP").is_some());
+    }
+
+    #[test]
+    fn looks_like_image_rejects_non_images() {
+        assert!(!looks_like_image(b""));
+        assert!(!looks_like_image(b"<html>403 Forbidden</html>"));
+        assert!(looks_like_image(&[0xFF, 0xD8, 0xFF, 0xDB]));
+        assert!(looks_like_image(b"GIF89a"));
+        assert!(looks_like_image(b"0000ftypavif"));
     }
 
     #[test]

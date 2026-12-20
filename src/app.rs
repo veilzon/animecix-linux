@@ -1981,35 +1981,7 @@ impl App {
     /// Kapak yalnızca kart görünür olduğunda istenir; sayfa gizlenince
     /// doku referansı bırakılır ve geri dönünce L1 önbelleğinden bağlanır.
     fn lazy_cover_picture(&self, url: Option<&str>, w: i32, h: i32) -> gtk::Picture {
-        let pic = crate::covers::new_sized_picture(w, h);
-        let Some(url) = url.map(str::to_string) else {
-            return pic;
-        };
-        let covers = self.covers.clone_ref();
-        let load: Rc<dyn Fn()> = {
-            let covers = covers.clone_ref();
-            let pic_c = pic.clone();
-            let url = url.clone();
-            Rc::new(move || {
-                if pic_c.paintable().is_none() {
-                    covers.load_cover(Some(&url), &pic_c, w, h);
-                }
-            })
-        };
-        {
-            let load = load.clone();
-            pic.connect_map(move |_| load());
-        }
-        // Sayfa gizlenince dokuyu bırak; geri dönünce L1 önbelleğinden
-        // yeniden bağlanır. Görünmeyen kartların doku referansı tutulmaz.
-        pic.connect_unmap(move |pic| {
-            pic.set_paintable(None::<&gtk::gdk::Texture>);
-        });
-        // Nadir de olsa sinyal bağlanmadan önce mapped olmuşsa kaçırma.
-        if pic.is_mapped() {
-            load();
-        }
-        pic
+        self.covers.cover_picture(url, w, h)
     }
 
     /// Alt yazısı ezilebilir kart: devam rafı SxxExx rozetini buradan verir,

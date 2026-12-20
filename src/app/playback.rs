@@ -600,7 +600,30 @@ impl App {
                 std::time::Duration::from_secs(4),
             );
         }
-        let title = local_playback_title(rec, title_id);
+        let mut title = local_playback_title(rec, title_id);
+        if title_id != 0 {
+            let st = self.client.load_state();
+            let existing = st
+                .marathon
+                .iter()
+                .map(|m| &m.title)
+                .chain(st.saved.iter())
+                .chain(st.history.iter().map(|h| &h.title))
+                .find(|t| t.id == title_id)
+                .cloned()
+                .or_else(|| {
+                    self.cats
+                        .borrow()
+                        .iter()
+                        .flat_map(|c| c.items.iter())
+                        .find(|t| t.id == title_id)
+                        .cloned()
+                });
+            if let Some(rich) = existing {
+                title = api::merge_missing_title(&rich, &title);
+            }
+            let _ = self.client.hydrate_title(&mut title);
+        }
         let ep = Episode {
             season: rec.season,
             episode: rec.episode,
@@ -639,7 +662,7 @@ impl App {
         };
         let ep = Episode {
             season: clip.season,
-            episode: clip.episode,
+            episode: clip.episode.max(0.0).round() as u64,
             name: clip
                 .caption
                 .clone()
