@@ -25,6 +25,7 @@ Sürüm notları için [CHANGELOG.md](CHANGELOG.md).
 - **Yan menü**: Ana Sayfa, Keşfet, Favoriler, Maraton, Geçmiş, İstatistikler, Takvim, Haberler, İndirilenler, Ayarlar ve Kısayollar tek tıkla; daraltınca sadece simgeler kalır, seçim vurgusu sayfa değişince animasyonla taşınır
 - **Ana sayfa**: tam genişlikte öne çıkan (hero) öneri, iskelet yükleme, kaldığın bölümler (Devam rafı, sayfalanmaz) ve sayfalı raflar
 - **Keşfet / Takvim / Haberler**: tür-sıralama filtreli katalog, ad/alternatif ad/bölüm aramalı ve takip edilebilir yayın takvimi, uygulama içi haberler (yazı boyu ayarlanabilir)
+- **Yazı tipi**: Gömülü Sora yazı tipi; modern arayüz, altyazı ve OSD yazıları
 - **10 koyu tema**: Koyu, Bordo, Orman, Lacivert, Mor, Aurora, Gün Batımı, Neon ve iki animasyonlu tema (Aurora Akışı, Alacakaranlık); karşılama ekranında canlı önizleme, Ayarlar'dan animasyonlu arka planı kapatma
 - **Hızlı arama**: ana sayfadaki öne çıkan alanın üstündeki arama çubuğu Enter ile sonuç penceresi açar; bölüm ekranında hızlı bölüm arama
 - **Oynatıcı**: Gömülü libmpv oynatıcı (varsayılan, Lowell benzeri kontroller, şarkı kartları) veya Ayarlar'dan harici mpv; otomatik tam ekran, resmi intro/outro atlama (`s`/`e`), çalan şarkı bilgisi ve Shift+M ile tarayıcıda açma, `n`/`p` ile sonraki/önceki bölüm (otomatik geçiş ayarı da var), kaynak/fansub seçici ve kalite ölçümü; indirilmiş bölümlerde de intro/outro atlama çalışır

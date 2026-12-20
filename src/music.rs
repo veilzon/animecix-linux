@@ -208,7 +208,7 @@ mod tests {
         let a = music_ass(
             Some((43.0, 133.0, "🎵 Açılış: Your Gaze — Tatsuya Kitani ▶")),
             None,
-            "Montserrat SemiBold",
+            "Sora SemiBold",
             true,
         );
         assert_eq!(a.matches("Açılış:").count(), 1, "ön-ek teklenmeli: {a}");
@@ -217,16 +217,11 @@ mod tests {
 
     #[test]
     fn music_ass_shapes() {
-        let a = music_ass(
-            Some((43.0, 133.0, "T — A ▶")),
-            None,
-            "Montserrat SemiBold",
-            true,
-        );
+        let a = music_ass(Some((43.0, 133.0, "T — A ▶")), None, "Sora SemiBold", true);
         assert!(a.contains("{\\an9}"), "sağ üst");
         assert!(a.contains("0:00:43.00,0:02:13.00"), "zaman: {a}");
         assert!(
-            a.contains("Fontname") && a.contains("Montserrat SemiBold"),
+            a.contains("Fontname") && a.contains("Sora SemiBold"),
             "font"
         );
         assert!(a.contains("(Shift+M: tarayıcıda aç)"), "ipucu");

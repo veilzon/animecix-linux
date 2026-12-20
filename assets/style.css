@@ -1,3 +1,8 @@
+/* === Uygulama yazı tipi: gömülü Sora (fontconfig'e süreç özelinde eklenir) === */
+* {
+    font-family: "Sora", "Adwaita Sans", "Cantarell", sans-serif;
+}
+
 /* === FlowBoxChild Temizliği (Çift arka plan engelleme) === */
                 flowboxchild {
                     padding: 0;

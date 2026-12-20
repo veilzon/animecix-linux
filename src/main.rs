@@ -129,6 +129,7 @@ fn main() {
     } else {
         "tr.com.animecix"
     };
+    crate::font::register_ui_font();
     let app = adw::Application::builder().application_id(app_id).build();
 
     app.connect_activate(startup::activate);
