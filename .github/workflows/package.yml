@@ -123,6 +123,8 @@ jobs:
           cp -r assets/changelog girdi/usr/share/animecix/assets/
           cp assets/ATTRIBUTION-Adwaita.md girdi/usr/share/animecix/ || true
           cp assets/ATTRIBUTION-yggstack.md girdi/usr/share/animecix/ || true
+          mkdir -p girdi/usr/share/licenses/animecix
+          cp LICENSE girdi/usr/share/licenses/animecix/LICENSE
           echo "$VER" > girdi/VER
           # Paket %post/postinst temizliği: eski sürümlerin bayat kullanıcı
           # kopyasını siler (tek kaynak: packaging/post-install-cleanup.sh).
@@ -162,7 +164,7 @@ jobs:
           # upload-artifact çalıştırma iznini düşürür; pakette +x şart.
           chmod +x "$P/usr/bin/animecix" "$P/usr/bin/animecix-calendar" "$P/usr/bin/yggstack"
           mkdir -p "$P/usr/share/doc/animecix"
-          cp LICENSE "$P/usr/share/doc/animecix/" 2>/dev/null || true
+          cp girdi/usr/share/licenses/animecix/LICENSE "$P/usr/share/doc/animecix/"
           cat > "$P/DEBIAN/control" <<EOF
           Package: animecix
           Version: $VER
@@ -271,7 +273,7 @@ jobs:
           printf '%%postun\n' >> "$PWD/rpmbuild/SPECS/animecix.spec"
           cat girdi/kaldir-temizlik.sh >> "$PWD/rpmbuild/SPECS/animecix.spec"
           mkdir -p iskele/usr/share/licenses/animecix
-          cp LICENSE iskele/usr/share/licenses/animecix/
+          cp girdi/usr/share/licenses/animecix/LICENSE iskele/usr/share/licenses/animecix/
           rpmbuild -bb --define "_topdir $PWD/rpmbuild" --buildroot "$PWD/iskele" "$PWD/rpmbuild/SPECS/animecix.spec"
           find "$PWD/rpmbuild/RPMS" -name '*.rpm' -exec cp {} ./ \;
           ls -la ./animecix-*.x86_64.rpm
