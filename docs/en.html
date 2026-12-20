@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>AnimeciX · Anime, series and movies for Linux</title>
-<meta name="description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds, Sora typeface and offline downloads.">
+<meta name="description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds and offline downloads.">
 <meta name="keywords" content="anime, linux, gtk4, libadwaita, flatpak, appimage, mpv, anime4k, animated theme, anime download">
 <meta name="author" content="veilzon">
 <meta name="theme-color" content="#0B070D">
@@ -48,7 +48,7 @@
   "softwareVersion": "1.5.0.0015",
   "dateModified": "2026-12-20",
   "inLanguage": "en",
-  "description": "A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds, Sora typeface and offline downloads.",
+  "description": "A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds and offline downloads.",
   "url": "https://veilzon.github.io/animecix-linux/en.html",
   "downloadUrl": "https://github.com/veilzon/animecix-linux/releases/latest",
   "screenshot": "https://veilzon.github.io/animecix-linux/assets/screenshots/home.webp",
@@ -58,7 +58,8 @@
     "Official intro/outro skip",
     "Anime4K upscaling",
     "10 themes and animated backgrounds",
-    "Embedded Sora typeface",
+    "Watch Together (up to 4 people)",
+    "Automatic subtitle translation",
     "Offline and batch downloads",
     "Watch history, favorites and release calendar"
   ],
@@ -95,7 +96,7 @@
     </a>
     <div class="nav-links">
       <a href="#features">Features</a>
-      <a href="#whats-new">What's new</a>
+      <a href="#highlights">Highlights</a>
       <a href="#themes">Themes</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
@@ -128,7 +129,7 @@
   </div>
   <nav class="mobile-links" aria-label="Mobile menu links">
     <a href="#features">Features <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
-    <a href="#whats-new">What's new <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
+    <a href="#highlights">Highlights <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#themes">Themes <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#install">Install <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#faq">FAQ <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
@@ -146,7 +147,7 @@
       <div class="hero-copy">
         <p class="eyebrow version-line"><span class="status-dot" aria-hidden="true"></span> Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.5.0.0015 <span class="new-chip">New</span></p>
         <h1 id="hero-title">Anime, <span class="grad-text">one window.</span></h1>
-        <p class="hero-lead">Discover, watch, download. Ten themes, the embedded Sora typeface and offline downloads keep your library close.</p>
+        <p class="hero-lead">Discover, watch, download. Ten themes, a fluid interface and offline downloads keep your library close.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#install">
             <span>Download</span>
@@ -207,7 +208,7 @@
       <div class="stat">
         <span class="stat-value">MPV</span>
         <span class="stat-label">player</span>
-        <span class="stat-note">embedded libmpv</span>
+        <span class="stat-note">built-in player</span>
       </div>
     </div>
   </section>
@@ -267,8 +268,8 @@
             <li>
               <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#monitor"></use></svg></span>
               <div>
-                <strong>Sora interface</strong>
-                <span>Interface, subtitles and song card.</span>
+                <strong>Automatic translation</strong>
+                <span>Your subtitle choice carries over to later episodes.</span>
               </div>
             </li>
           </ul>
@@ -340,55 +341,39 @@
     </div>
   </section>
 
-  <section class="section whats-new" id="whats-new" aria-labelledby="new-title">
+  <section class="section highlights" id="highlights" aria-labelledby="highlights-title">
     <div class="wrap">
       <div class="section-head" data-reveal>
-        <p class="eyebrow">v1.5.0.0015</p>
-        <h2 id="new-title">What's new in look and feel?</h2>
-        <p>From the Sora typeface to animated themes, smooth scrolling and download time left, every detail was refreshed.</p>
+        <p class="eyebrow">Highlights</p>
+        <h2 id="highlights-title">Features that make watching a joy.</h2>
+        <p>Flowing colour themes, synced watch parties, smarter downloads and automatic subtitle translation.</p>
       </div>
       <div class="new-grid">
-        <article class="new-card new-wide" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Sora typeface</h3>
-            <p>Embedded Sora across the interface, subtitles and song card. Turkish characters and variable weights are supported.</p>
+            <h3>Animated themes</h3>
+            <p>Flowing colour backgrounds with Aurora Flow and Twilight. All ten themes switch in one tap; turn animations off in Settings → Appearance.</p>
           </div>
-          <div class="type-specimen" aria-hidden="true">
-            <div class="type-specimen__top">
-              <span class="type-aa">Aa</span>
-              <div class="type-traits">
-                <span>Ğğ Şş İı Çç Öö Üü</span>
-                <span>Interface · Subtitles · Song card</span>
-              </div>
-            </div>
-            <div class="type-ramp">
-              <span style="font-weight:300">300</span>
-              <span style="font-weight:400">400</span>
-              <span style="font-weight:500">500</span>
-              <span style="font-weight:600">600</span>
-              <span style="font-weight:700">700</span>
-              <span style="font-weight:800">800</span>
-            </div>
+          <div class="flow-demo" aria-hidden="true">
+            <div class="flow-swatch flow-swatch--aurora"><span>Aurora Flow</span></div>
+            <div class="flow-swatch flow-swatch--twilight"><span>Twilight</span></div>
           </div>
         </article>
-        <article class="new-card new-narrow" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Last 8 weeks</h3>
-            <p>The activity chart in Statistics is aligned; rounded-top bars read more clearly.</p>
+            <h3>Watch Together</h3>
+            <p>Watch in sync with up to four people. Room chat and push-to-talk included; no account needed.</p>
           </div>
-          <div class="week-chart" role="img" aria-label="Aligned rounded-top bar chart showing watching activity over the last 8 weeks">
-            <div class="week-bars" aria-hidden="true">
-              <span style="--h:42%"></span><span style="--h:64%"></span><span style="--h:52%"></span><span style="--h:78%"></span><span style="--h:58%"></span><span style="--h:88%"></span><span style="--h:70%"></span><span style="--h:96%"></span>
-            </div>
-            <div class="week-labels" aria-hidden="true">
-              <span>W1</span><span>W2</span><span>W3</span><span>W4</span><span>W5</span><span>W6</span><span>W7</span><span>W8</span>
-            </div>
+          <div class="together-demo" aria-hidden="true">
+            <div class="together-avatars"><span>H</span><span>M</span><span>S</span><span>+1</span></div>
+            <div class="together-meta"><strong>Room code · K4M2</strong><span>4 friends watching in sync</span></div>
+            <span class="together-live"><svg class="icon"><use href="assets/icons.svg#play"></use></svg>Live</span>
           </div>
         </article>
-        <article class="new-card new-narrow" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Time left</h3>
-            <p>Estimated time left is shown in Downloads: ~sec, ~min or ~hr left. Contrast is preserved on light accents.</p>
+            <h3>Better downloads</h3>
+            <p>Fast downloads over six connections, resume and batch downloads. Estimated time left stays in view: ~3 min left.</p>
           </div>
           <div class="download-demo" aria-hidden="true">
             <div class="download-demo__top">
@@ -402,23 +387,20 @@
             <div class="progress"><span style="width:72%"></span></div>
           </div>
         </article>
-        <article class="new-card new-wide" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Fluid interface</h3>
-            <p>Smooth mouse-wheel scrolling, an animated sidebar indicator and a headerbar that blends into the background.</p>
+            <h3>Automatic translation</h3>
+            <p>The subtitle translation you pick for one episode opens automatically on the rest. Turn it off any time from the Automatic Translation row in Settings.</p>
           </div>
-          <div class="smooth-demo">
-            <div class="side-demo" aria-hidden="true">
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#monitor"></use></svg>Home</span>
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#magnifying-glass"></use></svg>Discover</span>
-              <span class="side-demo__row is-active"><svg class="icon"><use href="assets/icons.svg#star"></use></svg>Favorites</span>
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#download-simple"></use></svg>Downloads</span>
+          <div class="subtitle-demo" aria-hidden="true">
+            <div class="subtitle-line">
+              <span class="subtitle-tag">English subtitles</span>
+              <span class="subtitle-text">Good to see you again.</span>
             </div>
-            <ul class="smooth-list">
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Smooth mouse-wheel scrolling</li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Animated sidebar indicator</li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Headerbar blends with the background</li>
-            </ul>
+            <div class="subtitle-auto">
+              <svg class="icon"><use href="assets/icons.svg#check"></use></svg>
+              <span>On for later episodes too</span>
+            </div>
           </div>
         </article>
       </div>
@@ -444,7 +426,7 @@
           <button class="theme-button" type="button" data-theme="alacakaranlik" data-theme-label="Twilight" aria-pressed="true"><span class="theme-dot theme-dot--flow" style="--dot:#FB7185;--dot-2:#F59E0B" aria-hidden="true"></span>Twilight</button>
         </div>
         <p class="theme-status" aria-live="polite">Now: <strong data-theme-name>Twilight</strong> <span class="theme-badge">Animated</span></p>
-        <p class="theme-note">Animated backgrounds are drawn on the GPU; turn them off in Settings → Appearance → Animated Theme Background. They respect reduced motion and pause while the window is hidden.</p>
+        <p class="theme-note">Flowing colour backgrounds can be turned off in Settings → Appearance → Animated Theme Background; they respect reduced motion.</p>
       </div>
       <div class="theme-stage" data-reveal>
         <div class="media-shell">
@@ -706,7 +688,7 @@ sudo emerge -av media-video/animecix</code></pre>
             <span>How do animated themes work?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
-          <p>In Aurora Flow and Twilight, slowly drifting colour flows are drawn with GPU shaders. You can turn them off in Settings → Appearance → Animated Theme Background. They respect reduced motion and pause while the window is hidden.</p>
+          <p>Aurora Flow and Twilight feature slowly drifting colour backgrounds. You can turn them off in Settings → Appearance → Animated Theme Background; they respect reduced motion.</p>
         </details>
         <details name="faq">
           <summary>
@@ -772,7 +754,7 @@ sudo emerge -av media-video/animecix</code></pre>
     <nav class="footer-col" aria-label="Page links">
       <p class="footer-title">Page</p>
       <a href="#features">Features</a>
-      <a href="#whats-new">What's new</a>
+      <a href="#highlights">Highlights</a>
       <a href="#themes">Themes</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>

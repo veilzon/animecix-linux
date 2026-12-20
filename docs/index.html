@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>AnimeciX · Linux için anime, dizi ve film</title>
-<meta name="description" content="Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar, Sora yazı tipi ve çevrimdışı indirme.">
+<meta name="description" content="Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar ve çevrimdışı indirme.">
 <meta name="keywords" content="anime, linux, gtk4, libadwaita, flatpak, appimage, mpv, anime4k, animasyonlu tema, anime indirme">
 <meta name="author" content="veilzon">
 <meta name="theme-color" content="#0B070D">
@@ -48,7 +48,7 @@
   "softwareVersion": "1.5.0.0015",
   "dateModified": "2026-12-20",
   "inLanguage": "tr",
-  "description": "Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar, Sora yazı tipi ve çevrimdışı indirme.",
+  "description": "Linux için anime, dizi ve film istemcisi. Keşfet, izle, indir. MPV, intro/outro atlama, Anime4K, 10 tema, animasyonlu arka planlar ve çevrimdışı indirme.",
   "url": "https://veilzon.github.io/animecix-linux/",
   "downloadUrl": "https://github.com/veilzon/animecix-linux/releases/latest",
   "screenshot": "https://veilzon.github.io/animecix-linux/assets/screenshots/home.webp",
@@ -58,7 +58,8 @@
     "Resmi intro/outro atlama",
     "Anime4K yükseltme",
     "10 tema ve animasyonlu arka planlar",
-    "Gömülü Sora yazı tipi",
+    "Birlikte İzle (4 kişiye kadar)",
+    "Otomatik altyazı çevirisi",
     "Çevrimdışı indirme ve toplu indirme",
     "İzleme geçmişi, favoriler ve yayın takvimi"
   ],
@@ -95,7 +96,7 @@
     </a>
     <div class="nav-links">
       <a href="#ozellikler">Özellikler</a>
-      <a href="#yenilikler">Yenilikler</a>
+      <a href="#one-cikanlar">Öne çıkanlar</a>
       <a href="#temalar">Temalar</a>
       <a href="#kurulum">Kurulum</a>
       <a href="#sss">SSS</a>
@@ -128,7 +129,7 @@
   </div>
   <nav class="mobile-links" aria-label="Mobil menü bağlantıları">
     <a href="#ozellikler">Özellikler <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
-    <a href="#yenilikler">Yenilikler <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
+    <a href="#one-cikanlar">Öne çıkanlar <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#temalar">Temalar <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#kurulum">Kurulum <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#sss">SSS <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
@@ -146,7 +147,7 @@
       <div class="hero-copy">
         <p class="eyebrow version-line"><span class="status-dot" aria-hidden="true"></span> Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.5.0.0015 <span class="new-chip">Yeni</span></p>
         <h1 id="hero-title">Anime, <span class="grad-text">tek pencerede.</span></h1>
-        <p class="hero-lead">Keşfet, izle, indir. On tema, gömülü Sora yazı tipi ve çevrimdışı indirmelerle kütüphanen hep yanında.</p>
+        <p class="hero-lead">Keşfet, izle, indir. On tema, akıcı arayüz ve çevrimdışı indirmelerle kütüphanen hep yanında.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#kurulum">
             <span>İndir</span>
@@ -207,7 +208,7 @@
       <div class="stat">
         <span class="stat-value">MPV</span>
         <span class="stat-label">oynatıcı</span>
-        <span class="stat-note">gömülü libmpv</span>
+        <span class="stat-note">dahili oynatıcı</span>
       </div>
     </div>
   </section>
@@ -267,8 +268,8 @@
             <li>
               <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#monitor"></use></svg></span>
               <div>
-                <strong>Sora arayüzü</strong>
-                <span>Arayüz, altyazı ve şarkı kartı.</span>
+                <strong>Otomatik çeviri</strong>
+                <span>Seçtiğin altyazı diğer bölümlerde de açılır.</span>
               </div>
             </li>
           </ul>
@@ -340,55 +341,39 @@
     </div>
   </section>
 
-  <section class="section whats-new" id="yenilikler" aria-labelledby="new-title">
+  <section class="section highlights" id="one-cikanlar" aria-labelledby="highlights-title">
     <div class="wrap">
       <div class="section-head" data-reveal>
-        <p class="eyebrow">v1.5.0.0015</p>
-        <h2 id="new-title">Arayüzde ve histe yeni ne var?</h2>
-        <p>Sora yazı tipinden animasyonlu temalara, akıcı kaydırmadan indirme süresine kadar tüm ayrıntılar yenilendi.</p>
+        <p class="eyebrow">Öne çıkanlar</p>
+        <h2 id="highlights-title">İzlemeyi keyfe dönüştüren özellikler.</h2>
+        <p>Süzülen renkli temalar, arkadaşlarla senkron izleme, akıllı indirmeler ve otomatik altyazı çevirisi.</p>
       </div>
       <div class="new-grid">
-        <article class="new-card new-wide" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Sora yazı tipi</h3>
-            <p>Gömülü Sora; arayüz, altyazı ve şarkı kartında. Türkçe karakterler ve değişken kalınlıklar desteklenir.</p>
+            <h3>Animasyonlu temalar</h3>
+            <p>Aurora Akışı ve Alacakaranlık ile süzülen renkli arka planlar. On tema tek dokunuşla değişir; animasyonları Ayarlar → Görünüm'den kapatabilirsin.</p>
           </div>
-          <div class="type-specimen" aria-hidden="true">
-            <div class="type-specimen__top">
-              <span class="type-aa">Aa</span>
-              <div class="type-traits">
-                <span>Ğğ Şş İı Çç Öö Üü</span>
-                <span>Arayüz · Altyazı · Şarkı kartı</span>
-              </div>
-            </div>
-            <div class="type-ramp">
-              <span style="font-weight:300">300</span>
-              <span style="font-weight:400">400</span>
-              <span style="font-weight:500">500</span>
-              <span style="font-weight:600">600</span>
-              <span style="font-weight:700">700</span>
-              <span style="font-weight:800">800</span>
-            </div>
+          <div class="flow-demo" aria-hidden="true">
+            <div class="flow-swatch flow-swatch--aurora"><span>Aurora Akışı</span></div>
+            <div class="flow-swatch flow-swatch--twilight"><span>Alacakaranlık</span></div>
           </div>
         </article>
-        <article class="new-card new-narrow" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Son 8 hafta</h3>
-            <p>İstatistikler'de etkinlik grafiği hizalandı; sütunlar yuvarlak üstle daha net okunuyor.</p>
+            <h3>Birlikte İzle</h3>
+            <p>En fazla dört kişiyle senkron izle. Oda sohbeti ve bas-konuş ses dahil; hesap açmak gerekmez.</p>
           </div>
-          <div class="week-chart" role="img" aria-label="Son 8 haftanın izleme etkinliğini gösteren hizalı, yuvarlak üstlü sütun grafiği">
-            <div class="week-bars" aria-hidden="true">
-              <span style="--h:42%"></span><span style="--h:64%"></span><span style="--h:52%"></span><span style="--h:78%"></span><span style="--h:58%"></span><span style="--h:88%"></span><span style="--h:70%"></span><span style="--h:96%"></span>
-            </div>
-            <div class="week-labels" aria-hidden="true">
-              <span>H1</span><span>H2</span><span>H3</span><span>H4</span><span>H5</span><span>H6</span><span>H7</span><span>H8</span>
-            </div>
+          <div class="together-demo" aria-hidden="true">
+            <div class="together-avatars"><span>H</span><span>M</span><span>S</span><span>+1</span></div>
+            <div class="together-meta"><strong>Oda kodu · K4M2</strong><span>4 kişi senkron izliyor</span></div>
+            <span class="together-live"><svg class="icon"><use href="assets/icons.svg#play"></use></svg>Canlı</span>
           </div>
         </article>
-        <article class="new-card new-narrow" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Kalan süre</h3>
-            <p>İndirilenlerde tahmini kalan süre görünür: ~sn, ~dk veya ~sa kaldı. Açık aksanlı temalarda kontrast korunur.</p>
+            <h3>Gelişmiş indirmeler</h3>
+            <p>Altı bağlantıyla hızlı indirme, kaldığı yerden devam ve toplu indirme. Tahmini kalan süre hep görünür: ~3 dk kaldı.</p>
           </div>
           <div class="download-demo" aria-hidden="true">
             <div class="download-demo__top">
@@ -402,23 +387,20 @@
             <div class="progress"><span style="width:72%"></span></div>
           </div>
         </article>
-        <article class="new-card new-wide" data-reveal>
+        <article class="new-card" data-reveal>
           <div class="new-copy">
-            <h3>Akıcı arayüz</h3>
-            <p>Fare tekerleğiyle yumuşak kaydırma, animasyonla taşınan sidebar vurgusu ve zeminle bütünleşen headerbar.</p>
+            <h3>Otomatik çeviri</h3>
+            <p>Bir bölümde seçtiğin altyazı çevirisi diğer bölümlerde de otomatik açılır. İstersen Ayarlar'daki Otomatik Çeviri satırından kaldırabilirsin.</p>
           </div>
-          <div class="smooth-demo">
-            <div class="side-demo" aria-hidden="true">
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#monitor"></use></svg>Ana Sayfa</span>
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#magnifying-glass"></use></svg>Keşfet</span>
-              <span class="side-demo__row is-active"><svg class="icon"><use href="assets/icons.svg#star"></use></svg>Favoriler</span>
-              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#download-simple"></use></svg>İndirilenler</span>
+          <div class="subtitle-demo" aria-hidden="true">
+            <div class="subtitle-line">
+              <span class="subtitle-tag">Türkçe altyazı</span>
+              <span class="subtitle-text">Seni bulduğuma sevindim.</span>
             </div>
-            <ul class="smooth-list">
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Yumuşak fare tekerleği kaydırma</li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Animasyonlu sidebar göstergesi</li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Zeminle birleşen headerbar</li>
-            </ul>
+            <div class="subtitle-auto">
+              <svg class="icon"><use href="assets/icons.svg#check"></use></svg>
+              <span>Sonraki bölümlerde de aç</span>
+            </div>
           </div>
         </article>
       </div>
@@ -444,7 +426,7 @@
           <button class="theme-button" type="button" data-theme="alacakaranlik" data-theme-label="Alacakaranlık" aria-pressed="true"><span class="theme-dot theme-dot--flow" style="--dot:#FB7185;--dot-2:#F59E0B" aria-hidden="true"></span>Alacakaranlık</button>
         </div>
         <p class="theme-status" aria-live="polite">Şu an: <strong data-theme-name>Alacakaranlık</strong> <span class="theme-badge">Animasyonlu</span></p>
-        <p class="theme-note">Animasyonlu arka planlar GPU'da çizilir; Ayarlar → Görünüm → Animasyonlu Tema Arka Planı ile kapatılabilir. Azaltılmış hareket tercihine uyar, pencere görünmezken durur.</p>
+        <p class="theme-note">Süzülen renkli arka planlar Ayarlar → Görünüm → Animasyonlu Tema Arka Planı ile kapatılabilir; azaltılmış hareket tercihine uyar.</p>
       </div>
       <div class="theme-stage" data-reveal>
         <div class="media-shell">
@@ -706,7 +688,7 @@ sudo emerge -av media-video/animecix</code></pre>
             <span>Animasyonlu temalar nasıl çalışır?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
-          <p>Aurora Akışı ve Alacakaranlık'ta yavaş süzülen renkli akışlar GPU'da shader ile çizilir. Ayarlar → Görünüm → Animasyonlu Tema Arka Planı ile kapatabilirsin. Azaltılmış hareket tercihine uyar ve pencere görünmezken durur.</p>
+          <p>Aurora Akışı ve Alacakaranlık'ta yavaşça süzülen renkli arka planlar yer alır. Ayarlar → Görünüm → Animasyonlu Tema Arka Planı ile kapatabilirsin; azaltılmış hareket tercihine uyar.</p>
         </details>
         <details name="faq">
           <summary>
@@ -772,7 +754,7 @@ sudo emerge -av media-video/animecix</code></pre>
     <nav class="footer-col" aria-label="Sayfa bağlantıları">
       <p class="footer-title">Sayfa</p>
       <a href="#ozellikler">Özellikler</a>
-      <a href="#yenilikler">Yenilikler</a>
+      <a href="#one-cikanlar">Öne çıkanlar</a>
       <a href="#temalar">Temalar</a>
       <a href="#kurulum">Kurulum</a>
       <a href="#sss">SSS</a>
