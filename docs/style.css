@@ -1607,6 +1607,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1642,24 +1643,22 @@ h2 {
   content: "";
 }
 
+.fansub-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
 .fansub-name {
   font-weight: 500;
 }
 
-.fansub-rating {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  color: var(--accent-text);
+.fansub-quality {
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-}
-
-.fansub-rating .icon {
-  width: 12px;
-  height: 12px;
-  color: var(--accent);
+  font-size: 0.6rem;
+  line-height: 1.4;
 }
 
 .fansub-badge {
