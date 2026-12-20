@@ -155,7 +155,7 @@
                     background-color: alpha(currentColor, 0.08);
                     border: 1px solid alpha(currentColor, 0.12);
                     border-radius: 999px;
-                    padding: 3px 12px;
+                    padding: 5px 13px;
                     color: alpha(currentColor, 0.75);
                     font-size: 0.85em;
                 }
@@ -165,7 +165,7 @@
                     background-color: alpha(#f5c211, 0.16);
                     border: 1px solid alpha(#f5c211, 0.4);
                     border-radius: 999px;
-                    padding: 3px 12px;
+                    padding: 4px 12px;
                     color: #f5c211;
                     font-weight: bold;
                 }

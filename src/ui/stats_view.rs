@@ -285,11 +285,14 @@ fn activity_card(stats: &StatsSummary, accent: (f64, f64, f64)) -> gtk::Box {
     card.append(&area);
 
     let labels = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    labels.set_margin_top(6);
+    labels.set_homogeneous(true);
+    labels.set_valign(gtk::Align::Center);
+    labels.set_margin_top(8);
     for b in &stats.activity {
         let l = gtk::Label::new(Some(&b.label));
         l.add_css_class("stats-axis-label");
         l.set_xalign(0.5);
+        l.set_halign(gtk::Align::Fill);
         l.set_hexpand(true);
         labels.append(&l);
     }
@@ -443,7 +446,7 @@ fn draw_activity(
 ) {
     let count = buckets.len().max(1);
     let slot = w as f64 / count as f64;
-    let bar_w = (slot * 0.48).clamp(12.0, 34.0);
+    let bar_w = (slot * 0.36).clamp(14.0, 26.0);
     // Tek bir etkinlik bile tüm grafiği kaplamasın: taban ölçek 3.
     let max = buckets.iter().map(|b| b.count).max().unwrap_or(0).max(3) as f64;
     let top = 18.0;
@@ -467,11 +470,18 @@ fn draw_activity(
         let x = idx as f64 * slot + (slot - bar_w) / 2.0;
         let bh = (b.count as f64 / max) * chart_h;
         if b.count == 0 {
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.06);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.1);
             rounded_rect(cr, x, baseline - 2.0, bar_w, 2.0, 1.0);
         } else {
             cr.set_source_rgb(accent.0, accent.1, accent.2);
-            rounded_rect(cr, x, baseline - bh, bar_w, bh.max(4.0), bar_w / 2.0);
+            top_rounded_rect(
+                cr,
+                x,
+                baseline - bh.max(5.0),
+                bar_w,
+                bh.max(5.0),
+                bar_w * 0.42,
+            );
         }
         let _ = cr.fill();
 
@@ -497,6 +507,19 @@ fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
     cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
     cr.arc(x + r, y + r, r, PI, 3.0 * PI / 2.0);
+    cr.close_path();
+}
+
+/// Üst köşeleri yuvarlak, alt kenarı tabana oturan sütun.
+fn top_rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w / 2.0).min(h).max(0.0);
+    cr.new_sub_path();
+    cr.move_to(x, y + h);
+    cr.line_to(x, y + r);
+    cr.arc(x + r, y + r, r, PI, 3.0 * PI / 2.0);
+    cr.line_to(x + w - r, y);
+    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
+    cr.line_to(x + w, y + h);
     cr.close_path();
 }
 

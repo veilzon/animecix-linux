@@ -1,7 +1,10 @@
-# Changelog — v1.5.0.0014
+# Changelog — v1.5.0.0015
 
 - **Modern yazı tipi:** Arayüz, altyazı ve şarkı kartı yazıları gömülü Sora
   yazı tipiyle yenilendi; Türkçe karakterler ve değişken kalınlıklar desteklenir.
+- **Arayüz hizası:** Hero bilgi çipleri dikey boşluk artırılarak kırpılmadan
+  gösteriliyor; İstatistikler'deki "Son 8 hafta" grafiğinde çubuklar ve alt
+  etiketler aynı sütunlara hizalandı.
 - **Animasyonlu temalar:** Aurora Akışı ve Alacakaranlık; GPU üzerinde çizilen,
   belirgin şekilde süzülen renkli arka planlar. Ayarlar → Görünüm'deki
   "Animasyonlu Tema Arka Planı" ile kapatılabilir; azaltılmış hareket tercihi

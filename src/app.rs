@@ -6146,11 +6146,12 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
-    if v == "1.5.0.0014" {
+    if v == "1.5.0.0015" {
         return Some((
-            "Yenilikler (v1.5.0.0014)",
+            "Yenilikler (v1.5.0.0015)",
             vec![
                 "Modern yazı tipi: Arayüz, altyazı ve şarkı kartı yazıları gömülü Sora yazı tipiyle yenilendi.",
+                "Arayüz hizası: Hero bilgi çipleri kırpılmadan görünür; İstatistikler'de Son 8 hafta grafiğinin çubukları ve alt etiketleri aynı sütunlara hizalandı.",
                 "Animasyonlu temalar: Aurora Akışı ve Alacakaranlık; GPU üzerinde çizilen, belirgin şekilde süzülen renkli arka planlar; Ayarlar'dan kapatılabilir.",
                 "Yumuşak kaydırma: Tüm sayfalarda fare tekerleğiyle kaydırma yumuşatıldı.",
                 "Sidebar: Sayfa değişince seçim vurgusu yeni satıra animasyonla taşınıyor.",
@@ -6589,9 +6590,10 @@ mod decide_retry_tests {
 
     #[test]
     fn changelog_items_accept_four_part_build() {
-        let (_, items) = super::changelog_items("1.5.0.0014").expect("1.5.0.0014 notları");
-        assert_eq!(items.len(), 9);
+        let (_, items) = super::changelog_items("1.5.0.0015").expect("1.5.0.0015 notları");
+        assert_eq!(items.len(), 10);
         assert!(items.iter().any(|i| i.contains("Modern yazı tipi")));
+        assert!(items.iter().any(|i| i.contains("Arayüz hizası")));
         assert!(items.iter().any(|i| i.contains("Animasyonlu temalar")));
         assert!(items.iter().any(|i| i.contains("Yumuşak kaydırma")));
         let (_, items) = super::changelog_items("1.5.0.0001").expect("1.5.0.0001 notları");
