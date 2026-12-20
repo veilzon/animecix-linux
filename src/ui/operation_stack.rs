@@ -306,12 +306,6 @@ impl OperationStack {
         self.tick_with(Instant::now());
     }
 
-    /// Testlerde TTL'yi beklemeden süresi dolmuş satırları temizler.
-    #[cfg(test)]
-    pub fn tick_at(&self, now: Instant) {
-        self.tick_with(now);
-    }
-
     fn tick_with(&self, now: Instant) {
         self.inner.queue.borrow_mut().tick(now);
         self.render();
