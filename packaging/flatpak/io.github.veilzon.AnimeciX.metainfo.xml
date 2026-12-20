@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0015" date="2026-12-20">
+      <description>
+        <p>Modern yazı tipi: Arayüz, altyazı ve şarkı kartı yazıları gömülü Sora yazı tipiyle yenilendi; Türkçe karakterler ve değişken kalınlıklar desteklenir.</p>
+      </description>
+    </release>
     <release version="1.5.0.0009" date="2026-12-13">
       <description>
         <p>Modern arayüz: Yüzen yan menü rayı, sinematik hero (meta çipleri + büyük başlık), poster çerçeveleri ve gölgeler, devam kartlarında hap ilerleme çubuğu. Headerbar zeminle birleşti; pencere butonları yüzer hap.</p>

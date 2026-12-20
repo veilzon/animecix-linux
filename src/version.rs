@@ -45,6 +45,7 @@ mod tests {
         assert!(is_supported("1.5.0.0007"));
         assert!(is_supported("1.5.0.0008"));
         assert!(is_supported("1.5.0.0009"));
+        assert!(is_supported("1.5.0.0015"));
         assert!(!is_supported("1.5.0.0000"));
         assert!(!is_supported("1.5.0.0"));
         assert!(is_supported("1.5.0.1"));

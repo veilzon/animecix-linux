@@ -165,12 +165,12 @@ libmpv ve minimal aria2 paketin içinde gelir; ayrıca
 ### Debian / Ubuntu (.deb)
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix_1.5.0.0009_amd64.deb` dosyasını indir veya doğrudan:
+`animecix_1.5.0.0015_amd64.deb` dosyasını indir veya doğrudan:
 
-[**animecix_1.5.0.0009_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0009/animecix_1.5.0.0009_amd64.deb)
+[**animecix_1.5.0.0015_amd64.deb**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix_1.5.0.0015_amd64.deb)
 
 ```bash
-sudo apt install ./animecix_1.5.0.0009_amd64.deb
+sudo apt install ./animecix_1.5.0.0015_amd64.deb
 ```
 
 Debian 12+ ve Ubuntu 24.04+ içindir. `mpv`, `libmpv2`, `libgtk-4-1`, `libadwaita-1-0`, `libasound2` ve `aria2`
@@ -202,12 +202,12 @@ sudo dnf upgrade animecix
 #### Doğrudan RPM
 
 [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından
-`animecix-1.5.0.0009-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
+`animecix-1.5.0.0015-1.fc40.x86_64.rpm` dosyasını indir veya doğrudan:
 
-[**animecix-1.5.0.0009-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0009/animecix-1.5.0.0009-1.fc40.x86_64.rpm)
+[**animecix-1.5.0.0015-1.fc40.x86_64.rpm**](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix-1.5.0.0015-1.fc40.x86_64.rpm)
 
 ```bash
-sudo dnf install ./animecix-1.5.0.0009-1.fc40.x86_64.rpm
+sudo dnf install ./animecix-1.5.0.0015-1.fc40.x86_64.rpm
 ```
 
 Fedora 40+ içindir. `mpv`, `mpv-libs`, `libglvnd-gles`, `gtk4`, `libadwaita`, `alsa-lib` ve `aria2`
@@ -345,7 +345,7 @@ Sürüm hazırlığı:
    `changelog_items` metnini güncelle; ardından
    `python3 packaging/update-metainfo.py --write` ile Flatpak/AppStream
    metainfo sürümünü eşitle. 1.5.0'dan sonraki sürümler dört parçalıdır
-   (ör. `1.5.0.0009`); dördüncü parça 1–4 haneli sayısal bir değerdir (`0001`–`9999`).
+   (ör. `1.5.0.0015`); dördüncü parça 1–4 haneli sayısal bir değerdir (`0001`–`9999`).
 2. Testleri çalıştır:
 
    ```bash
@@ -394,7 +394,7 @@ Geliştirme, test ve hata ayıklama için kullanılabilecek değişkenler:
 | `ANIMECIX_LIBMPV_PATH=/yol/libmpv.so.2` | Belirli bir libmpv dosyasını kullanmaya zorlar. |
 | `ANIMECIX_STATE_DIR=/tmp/animecix-test` | `state.json` için farklı bir dizin kullanır (temiz profil testi). |
 | `ANIMECIX_SMOKE_HOLD=5` | `--player-smoke` testinde videoyu 5 sn tutar; normal oynatıcıda kontrollerin otomatik gizlenmesini engeller. |
-| `ANIMECIX_SMOKE_THEME=bordo` | `--player-smoke` teması: `koyu`, `bordo`, `orman`, `lacivert`, `mor`, `aurora`, `gunbatimi`, `neon`. |
+| `ANIMECIX_SMOKE_THEME=bordo` | `--player-smoke` teması: `koyu`, `bordo`, `orman`, `lacivert`, `mor`, `aurora`, `gunbatimi`, `neon`, `aurora_akisi`, `alacakaranlik`. |
 | `ANIMECIX_SMOKE_HWDEC=auto` | `--player-smoke` donanım decode modu: `off` (varsayılan) veya `auto`. |
 | `ANIMECIX_SMOKE_UPSCALE=hafif` | `--player-smoke` görüntü iyileştirme modu. |
 | `ANIMECIX_SMOKE_SPEED=2` | `--player-smoke` oynatma hızı. |
