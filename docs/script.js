@@ -1,7 +1,15 @@
 (() => {
   "use strict";
 
+  const root = document.documentElement;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Pause background flow while the page is hidden, matching the app.
+  const syncVisibility = () => {
+    root.classList.toggle("is-page-hidden", document.hidden);
+  };
+  syncVisibility();
+  document.addEventListener("visibilitychange", syncVisibility);
 
   // Dense nav state without a scroll listener.
   const nav = document.querySelector(".nav");
@@ -73,7 +81,7 @@
     });
   }
 
-  // Theme switcher.
+  // Theme switcher: swaps preview, status label and the accent/ambient palette.
   const themeButtons = Array.from(document.querySelectorAll("[data-theme]"));
   const themePreviews = Array.from(document.querySelectorAll("[data-theme-preview]"));
   const themeName = document.querySelector("[data-theme-name]");
@@ -92,12 +100,20 @@
       image.classList.toggle("is-active", active);
       image.setAttribute("aria-hidden", String(!active));
     });
-    if (themeName && activeLabel) themeName.textContent = activeLabel;
+    if (activeLabel) {
+      root.dataset.siteTheme = id;
+      if (themeName) themeName.textContent = activeLabel;
+    }
   };
 
   themeButtons.forEach((button) => {
     button.addEventListener("click", () => setTheme(button.dataset.theme));
   });
+
+  const initialTheme = root.dataset.siteTheme || "alacakaranlik";
+  if (themeButtons.some((button) => button.dataset.theme === initialTheme)) {
+    setTheme(initialTheme);
+  }
 
   // Install tabs.
   const tablist = document.querySelector('[role="tablist"]');
@@ -106,6 +122,16 @@
     const panels = tabs
       .map((tab) => document.getElementById(tab.getAttribute("aria-controls")))
       .filter(Boolean);
+
+    const ensureTabVisible = (tab) => {
+      const left = tab.offsetLeft;
+      const right = left + tab.offsetWidth;
+      if (left < tablist.scrollLeft) {
+        tablist.scrollTo({ left: Math.max(0, left - 8), behavior: reduceMotion ? "auto" : "smooth" });
+      } else if (right > tablist.scrollLeft + tablist.clientWidth) {
+        tablist.scrollTo({ left: right - tablist.clientWidth + 8, behavior: reduceMotion ? "auto" : "smooth" });
+      }
+    };
 
     const activateTab = (tab, moveFocus) => {
       tabs.forEach((item) => {
@@ -116,6 +142,7 @@
       panels.forEach((panel) => {
         panel.hidden = panel.id !== tab.getAttribute("aria-controls");
       });
+      ensureTabVisible(tab);
       if (moveFocus) tab.focus();
     };
 
@@ -181,7 +208,8 @@
           : button.dataset.failedLabel || "Kopyalanamadı";
       }
       button.classList.toggle("is-copied", copied);
-      window.setTimeout(() => {
+      window.clearTimeout(button.copyResetTimer);
+      button.copyResetTimer = window.setTimeout(() => {
         button.classList.remove("is-copied");
         if (label) label.textContent = original;
       }, 2000);

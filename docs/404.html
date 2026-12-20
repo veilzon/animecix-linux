@@ -1,20 +1,26 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-site-theme="alacakaranlik">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex, follow">
-<meta name="theme-color" content="#05070B">
+<meta name="theme-color" content="#0B070D">
 <title>Sayfa bulunamadı · AnimeciX</title>
 <meta name="description" content="Aradığın sayfa AnimeciX sitesinde yok.">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
-<link rel="preload" href="assets/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/sora-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="error-page">
 <a class="skip-link" href="#main">İçeriğe geç</a>
+<div class="ambient" aria-hidden="true">
+  <span class="ambient-orb ambient-orb--1"></span>
+  <span class="ambient-orb ambient-orb--2"></span>
+  <span class="ambient-orb ambient-orb--3"></span>
+  <span class="ambient-mesh"></span>
+</div>
 <div class="page-grain" aria-hidden="true"></div>
 <main id="main" class="error-main">
   <a class="brand" href="index.html" aria-label="AnimeciX ana sayfa">
@@ -24,10 +30,13 @@
   <p class="error-code">404</p>
   <h1>Sayfa bulunamadı.</h1>
   <p>Aradığın sayfa burada yok. Ana sayfadan devam edebilirsin.</p>
-  <a class="btn btn-primary" href="index.html">
-    <span>Ana sayfaya dön</span>
-    <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></span>
-  </a>
+  <div class="error-actions">
+    <a class="btn btn-primary" href="index.html">
+      <span>Ana sayfaya dön</span>
+      <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></span>
+    </a>
+    <a class="btn btn-ghost" href="en.html" hreflang="en" lang="en">English home</a>
+  </div>
 </main>
 </body>
 </html>

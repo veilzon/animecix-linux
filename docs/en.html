@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-site-theme="alacakaranlik">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>AnimeciX · Anime, series and movies for Linux</title>
-<meta name="description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, eight themes and offline downloads.">
-<meta name="keywords" content="anime, linux, gtk4, libadwaita, appimage, mpv, anime4k, anime download">
+<meta name="description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds, Sora typeface and offline downloads.">
+<meta name="keywords" content="anime, linux, gtk4, libadwaita, flatpak, appimage, mpv, anime4k, animated theme, anime download">
 <meta name="author" content="veilzon">
-<meta name="theme-color" content="#05070B">
+<meta name="theme-color" content="#0B070D">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="canonical" href="https://veilzon.github.io/animecix-linux/en.html">
@@ -19,7 +19,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AnimeciX">
 <meta property="og:title" content="AnimeciX · Anime, one window.">
-<meta property="og:description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, eight themes and offline downloads.">
+<meta property="og:description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes and offline downloads.">
 <meta property="og:url" content="https://veilzon.github.io/animecix-linux/en.html">
 <meta property="og:image" content="https://veilzon.github.io/animecix-linux/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -29,16 +29,15 @@
 <meta property="og:locale:alternate" content="tr_TR">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="AnimeciX · Anime, one window.">
-<meta name="twitter:description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download.">
+<meta name="twitter:description" content="A desktop client for anime, series and movies on Linux. Discover, watch, download. 10 themes, animated backgrounds and offline downloads.">
 <meta name="twitter:image" content="https://veilzon.github.io/animecix-linux/assets/og.png">
 <meta name="twitter:image:alt" content="AnimeciX home screen and app icon">
 
-<link rel="preload" href="assets/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/geist-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/sora-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" as="image" href="assets/screenshots/home.webp" type="image/webp" fetchpriority="high">
 <script>document.documentElement.classList.add("js");</script>
 <link rel="stylesheet" href="style.css">
-<noscript><style>.tab-panel[hidden]{display:block}</style></noscript>
+<noscript><style>.tab-panel[hidden]{display:block}.theme-badge{display:none}</style></noscript>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -46,14 +45,23 @@
   "name": "AnimeciX",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Linux",
-  "softwareVersion": "1.4.6",
-  "dateModified": "2026-12-05",
+  "softwareVersion": "1.5.0.0015",
+  "dateModified": "2026-12-20",
   "inLanguage": "en",
-  "description": "A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, eight themes and offline downloads.",
+  "description": "A desktop client for anime, series and movies on Linux. Discover, watch, download. MPV, intro/outro skip, Anime4K, 10 themes, animated backgrounds, Sora typeface and offline downloads.",
   "url": "https://veilzon.github.io/animecix-linux/en.html",
   "downloadUrl": "https://github.com/veilzon/animecix-linux/releases/latest",
   "screenshot": "https://veilzon.github.io/animecix-linux/assets/screenshots/home.webp",
   "softwareRequirements": "Linux x86_64, GTK4, libadwaita",
+  "featureList": [
+    "Embedded MPV player",
+    "Official intro/outro skip",
+    "Anime4K upscaling",
+    "10 themes and animated backgrounds",
+    "Embedded Sora typeface",
+    "Offline and batch downloads",
+    "Watch history, favorites and release calendar"
+  ],
   "sameAs": ["https://github.com/veilzon/animecix-linux"],
   "license": "https://github.com/veilzon/animecix-linux/blob/main/LICENSE",
   "offers": {
@@ -70,6 +78,12 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
+<div class="ambient" aria-hidden="true">
+  <span class="ambient-orb ambient-orb--1"></span>
+  <span class="ambient-orb ambient-orb--2"></span>
+  <span class="ambient-orb ambient-orb--3"></span>
+  <span class="ambient-mesh"></span>
+</div>
 <div class="page-grain" aria-hidden="true"></div>
 <div id="nav-sentinel" aria-hidden="true"></div>
 
@@ -81,6 +95,7 @@
     </a>
     <div class="nav-links">
       <a href="#features">Features</a>
+      <a href="#whats-new">What's new</a>
       <a href="#themes">Themes</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
@@ -113,6 +128,7 @@
   </div>
   <nav class="mobile-links" aria-label="Mobile menu links">
     <a href="#features">Features <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
+    <a href="#whats-new">What's new <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#themes">Themes <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#install">Install <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
     <a href="#faq">FAQ <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right"></use></svg></a>
@@ -128,9 +144,9 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <p class="version-line"><span class="status-dot" aria-hidden="true"></span> Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.4.6</p>
-        <h1 id="hero-title">Anime, one window.</h1>
-        <p class="hero-lead">Discover, watch, download. Your library stays ready.</p>
+        <p class="eyebrow version-line"><span class="status-dot" aria-hidden="true"></span> Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.5.0.0015 <span class="new-chip">New</span></p>
+        <h1 id="hero-title">Anime, <span class="grad-text">one window.</span></h1>
+        <p class="hero-lead">Discover, watch, download. Ten themes, the embedded Sora typeface and offline downloads keep your library close.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#install">
             <span>Download</span>
@@ -141,11 +157,12 @@
             <span>Source code</span>
           </a>
         </div>
+        <p class="hero-formats" aria-label="Package formats"><span>Flatpak</span><span>AppImage</span><span>.deb</span><span>.rpm</span><span>Arch</span><span>Gentoo</span></p>
       </div>
       <div class="hero-stage" data-spotlight>
         <div class="stage-shell">
           <div class="stage-core">
-            <img src="assets/screenshots/home.webp" width="1280" height="800" alt="AnimeciX home screen: continue watching row and featured anime" fetchpriority="high" decoding="async">
+            <img src="assets/screenshots/home.webp" width="1280" height="800" alt="AnimeciX home screen: featured anime and continue watching row" fetchpriority="high" decoding="async">
           </div>
         </div>
         <div class="hero-callout hero-resume" aria-hidden="true">
@@ -163,7 +180,7 @@
           <span class="download-ring"><svg class="icon"><use href="assets/icons.svg#download-simple"></use></svg></span>
           <span class="download-text">
             <strong>Horimiya S01E02</strong>
-            <span>72% · 158.6 MB / 220.3 MB</span>
+            <span>72% · ~3 min left</span>
           </span>
         </div>
       </div>
@@ -173,29 +190,34 @@
   <section class="stats" aria-label="Product details">
     <div class="wrap stats-grid">
       <div class="stat">
-        <span class="stat-value">05</span>
+        <span class="stat-value">10</span>
         <span class="stat-label">themes</span>
+        <span class="stat-note">2 animated</span>
       </div>
       <div class="stat">
         <span class="stat-value">06</span>
         <span class="stat-label">connections</span>
+        <span class="stat-note">parallel downloads</span>
       </div>
       <div class="stat">
         <span class="stat-value">Anime4K</span>
         <span class="stat-label">upscaling</span>
+        <span class="stat-note">light · ultra</span>
       </div>
       <div class="stat">
         <span class="stat-value">MPV</span>
         <span class="stat-label">player</span>
+        <span class="stat-note">embedded libmpv</span>
       </div>
     </div>
   </section>
 
   <section class="section discover" id="features" aria-labelledby="discover-title">
     <div class="wrap">
-      <div class="section-head">
+      <div class="section-head" data-reveal>
+        <p class="eyebrow">Discover</p>
         <h2 id="discover-title">Thousands of titles. One search.</h2>
-        <p>Filter by genre, score and popularity. Find what you want in seconds.</p>
+        <p>Filter by genre, score and popularity. Search from anywhere with Ctrl + S and find what you want in seconds.</p>
       </div>
       <div class="media-frame discover-frame" data-reveal>
         <div class="media-shell">
@@ -204,6 +226,7 @@
           </div>
         </div>
         <div class="shortcut-card" aria-hidden="true">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#magnifying-glass"></use></svg>
           <span class="key">Ctrl</span>
           <span class="key">S</span>
           <span>Search from anywhere</span>
@@ -214,8 +237,9 @@
 
   <section class="section watch-section" aria-labelledby="watch-title">
     <div class="wrap">
-      <div class="watch-panel">
+      <div class="watch-panel" data-reveal>
         <div class="watch-copy">
+          <p class="eyebrow">Playback</p>
           <h2 id="watch-title">Episodes, at your pace.</h2>
           <p>MPV player, official intro/outro skip and Anime4K. Pick a quality, resume where you left off.</p>
           <ul class="feature-list">
@@ -240,12 +264,19 @@
                 <span>Per episode.</span>
               </div>
             </li>
+            <li>
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#monitor"></use></svg></span>
+              <div>
+                <strong>Sora interface</strong>
+                <span>Interface, subtitles and song card.</span>
+              </div>
+            </li>
           </ul>
         </div>
-        <div class="watch-media" data-reveal>
+        <div class="watch-media">
           <div class="media-shell">
             <div class="media-core">
-              <img src="assets/screenshots/episodes.webp" width="1280" height="800" alt="Horimiya episode list: watched episodes and progress" loading="lazy" decoding="async">
+              <img src="assets/screenshots/episodes.webp" width="1280" height="800" alt="Episode list: watched episodes and watch progress" loading="lazy" decoding="async">
             </div>
           </div>
         </div>
@@ -255,7 +286,8 @@
 
   <section class="section collection" aria-labelledby="collection-title">
     <div class="wrap">
-      <div class="section-head">
+      <div class="section-head" data-reveal>
+        <p class="eyebrow">Library</p>
         <h2 id="collection-title">Your library. Always ready.</h2>
         <p>History, favorites, calendar and movies. All in one place, all yours.</p>
       </div>
@@ -278,7 +310,7 @@
           </div>
           <div class="media-shell">
             <div class="media-core">
-              <img src="assets/screenshots/favorites.webp" width="1280" height="800" alt="Favorites: a list of six anime" loading="lazy" decoding="async">
+              <img src="assets/screenshots/favorites.webp" width="1280" height="800" alt="Favorites: a list of starred anime" loading="lazy" decoding="async">
             </div>
           </div>
         </article>
@@ -300,8 +332,93 @@
           </div>
           <div class="media-shell">
             <div class="media-core">
-              <img src="assets/screenshots/film.webp" width="1280" height="800" alt="Suzume no Tojimari movie page" loading="lazy" decoding="async">
+              <img src="assets/screenshots/film.webp" width="1280" height="800" alt="Movie page: film details and playback options" loading="lazy" decoding="async">
             </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section whats-new" id="whats-new" aria-labelledby="new-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <p class="eyebrow">v1.5.0.0015</p>
+        <h2 id="new-title">What's new in look and feel?</h2>
+        <p>From the Sora typeface to animated themes, smooth scrolling and download time left, every detail was refreshed.</p>
+      </div>
+      <div class="new-grid">
+        <article class="new-card new-wide" data-reveal>
+          <div class="new-copy">
+            <h3>Sora typeface</h3>
+            <p>Embedded Sora across the interface, subtitles and song card. Turkish characters and variable weights are supported.</p>
+          </div>
+          <div class="type-specimen" aria-hidden="true">
+            <div class="type-specimen__top">
+              <span class="type-aa">Aa</span>
+              <div class="type-traits">
+                <span>Ğğ Şş İı Çç Öö Üü</span>
+                <span>Interface · Subtitles · Song card</span>
+              </div>
+            </div>
+            <div class="type-ramp">
+              <span style="font-weight:300">300</span>
+              <span style="font-weight:400">400</span>
+              <span style="font-weight:500">500</span>
+              <span style="font-weight:600">600</span>
+              <span style="font-weight:700">700</span>
+              <span style="font-weight:800">800</span>
+            </div>
+          </div>
+        </article>
+        <article class="new-card new-narrow" data-reveal>
+          <div class="new-copy">
+            <h3>Last 8 weeks</h3>
+            <p>The activity chart in Statistics is aligned; rounded-top bars read more clearly.</p>
+          </div>
+          <div class="week-chart" role="img" aria-label="Aligned rounded-top bar chart showing watching activity over the last 8 weeks">
+            <div class="week-bars" aria-hidden="true">
+              <span style="--h:42%"></span><span style="--h:64%"></span><span style="--h:52%"></span><span style="--h:78%"></span><span style="--h:58%"></span><span style="--h:88%"></span><span style="--h:70%"></span><span style="--h:96%"></span>
+            </div>
+            <div class="week-labels" aria-hidden="true">
+              <span>W1</span><span>W2</span><span>W3</span><span>W4</span><span>W5</span><span>W6</span><span>W7</span><span>W8</span>
+            </div>
+          </div>
+        </article>
+        <article class="new-card new-narrow" data-reveal>
+          <div class="new-copy">
+            <h3>Time left</h3>
+            <p>Estimated time left is shown in Downloads: ~sec, ~min or ~hr left. Contrast is preserved on light accents.</p>
+          </div>
+          <div class="download-demo" aria-hidden="true">
+            <div class="download-demo__top">
+              <span class="download-demo__mark">H</span>
+              <span class="download-demo__meta">
+                <strong>Horimiya S01E02</strong>
+                <span>72% · 158.6 MB / 220.3 MB</span>
+              </span>
+              <span class="download-demo__eta">~3 min left</span>
+            </div>
+            <div class="progress"><span style="width:72%"></span></div>
+          </div>
+        </article>
+        <article class="new-card new-wide" data-reveal>
+          <div class="new-copy">
+            <h3>Fluid interface</h3>
+            <p>Smooth mouse-wheel scrolling, an animated sidebar indicator and a headerbar that blends into the background.</p>
+          </div>
+          <div class="smooth-demo">
+            <div class="side-demo" aria-hidden="true">
+              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#monitor"></use></svg>Home</span>
+              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#magnifying-glass"></use></svg>Discover</span>
+              <span class="side-demo__row is-active"><svg class="icon"><use href="assets/icons.svg#star"></use></svg>Favorites</span>
+              <span class="side-demo__row"><svg class="icon"><use href="assets/icons.svg#download-simple"></use></svg>Downloads</span>
+            </div>
+            <ul class="smooth-list">
+              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Smooth mouse-wheel scrolling</li>
+              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Animated sidebar indicator</li>
+              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>Headerbar blends with the background</li>
+            </ul>
           </div>
         </article>
       </div>
@@ -310,11 +427,12 @@
 
   <section class="section themes" id="themes" aria-labelledby="themes-title">
     <div class="wrap themes-grid">
-      <div class="themes-copy">
-        <h2 id="themes-title">Eight themes. One character.</h2>
-        <p>Dark, Claret, Forest, Navy, Purple, Aurora, Sunset, Neon. Switch instantly, rows follow the theme.</p>
+      <div class="themes-copy" data-reveal>
+        <p class="eyebrow">Themes</p>
+        <h2 id="themes-title">Ten themes. One character.</h2>
+        <p>Eight classic, two animated: Aurora Flow and Twilight. Switch instantly; rows, accents and background follow you.</p>
         <div class="theme-controls" role="group" aria-label="Theme selection">
-          <button class="theme-button" type="button" data-theme="koyu" data-theme-label="Dark" aria-pressed="true"><span class="theme-dot" style="--dot:#3584E4" aria-hidden="true"></span>Dark</button>
+          <button class="theme-button" type="button" data-theme="koyu" data-theme-label="Dark" aria-pressed="false"><span class="theme-dot" style="--dot:#3584E4" aria-hidden="true"></span>Dark</button>
           <button class="theme-button" type="button" data-theme="bordo" data-theme-label="Claret" aria-pressed="false"><span class="theme-dot" style="--dot:#E5484D" aria-hidden="true"></span>Claret</button>
           <button class="theme-button" type="button" data-theme="orman" data-theme-label="Forest" aria-pressed="false"><span class="theme-dot" style="--dot:#2EC27E" aria-hidden="true"></span>Forest</button>
           <button class="theme-button" type="button" data-theme="lacivert" data-theme-label="Navy" aria-pressed="false"><span class="theme-dot" style="--dot:#62A0EA" aria-hidden="true"></span>Navy</button>
@@ -322,14 +440,16 @@
           <button class="theme-button" type="button" data-theme="aurora" data-theme-label="Aurora" aria-pressed="false"><span class="theme-dot" style="--dot:#38BDF8" aria-hidden="true"></span>Aurora</button>
           <button class="theme-button" type="button" data-theme="gunbatimi" data-theme-label="Sunset" aria-pressed="false"><span class="theme-dot" style="--dot:#FB923C" aria-hidden="true"></span>Sunset</button>
           <button class="theme-button" type="button" data-theme="neon" data-theme-label="Neon" aria-pressed="false"><span class="theme-dot" style="--dot:#22D3EE" aria-hidden="true"></span>Neon</button>
+          <button class="theme-button" type="button" data-theme="aurora_akisi" data-theme-label="Aurora Flow" aria-pressed="false"><span class="theme-dot theme-dot--flow" style="--dot:#5EEAD4;--dot-2:#8B5CF6" aria-hidden="true"></span>Aurora Flow</button>
+          <button class="theme-button" type="button" data-theme="alacakaranlik" data-theme-label="Twilight" aria-pressed="true"><span class="theme-dot theme-dot--flow" style="--dot:#FB7185;--dot-2:#F59E0B" aria-hidden="true"></span>Twilight</button>
         </div>
-        <p class="theme-status" aria-live="polite">Now: <strong data-theme-name>Dark</strong></p>
-        <p class="theme-note">Theme changes apply instantly.</p>
+        <p class="theme-status" aria-live="polite">Now: <strong data-theme-name>Twilight</strong> <span class="theme-badge">Animated</span></p>
+        <p class="theme-note">Animated backgrounds are drawn on the GPU; turn them off in Settings → Appearance → Animated Theme Background. They respect reduced motion and pause while the window is hidden.</p>
       </div>
       <div class="theme-stage" data-reveal>
         <div class="media-shell">
           <div class="media-core theme-previews">
-            <img class="theme-preview is-active" data-theme-preview="koyu" src="assets/screenshots/theme-koyu.webp" width="1280" height="800" alt="AnimeciX home screen, Dark theme" loading="lazy" decoding="async">
+            <img class="theme-preview" data-theme-preview="koyu" src="assets/screenshots/theme-koyu.webp" width="1280" height="800" alt="AnimeciX home screen, Dark theme" loading="lazy" decoding="async" aria-hidden="true">
             <img class="theme-preview" data-theme-preview="bordo" src="assets/screenshots/theme-bordo.webp" width="1280" height="800" alt="AnimeciX home screen, Claret theme" loading="lazy" decoding="async" aria-hidden="true">
             <img class="theme-preview" data-theme-preview="orman" src="assets/screenshots/theme-orman.webp" width="1280" height="800" alt="AnimeciX home screen, Forest theme" loading="lazy" decoding="async" aria-hidden="true">
             <img class="theme-preview" data-theme-preview="lacivert" src="assets/screenshots/theme-lacivert.webp" width="1280" height="800" alt="AnimeciX home screen, Navy theme" loading="lazy" decoding="async" aria-hidden="true">
@@ -337,6 +457,8 @@
             <img class="theme-preview" data-theme-preview="aurora" src="assets/screenshots/theme-aurora.webp" width="1280" height="800" alt="AnimeciX home screen, Aurora theme" loading="lazy" decoding="async" aria-hidden="true">
             <img class="theme-preview" data-theme-preview="gunbatimi" src="assets/screenshots/theme-gunbatimi.webp" width="1280" height="800" alt="AnimeciX home screen, Sunset theme" loading="lazy" decoding="async" aria-hidden="true">
             <img class="theme-preview" data-theme-preview="neon" src="assets/screenshots/theme-neon.webp" width="1280" height="800" alt="AnimeciX home screen, Neon theme" loading="lazy" decoding="async" aria-hidden="true">
+            <img class="theme-preview" data-theme-preview="aurora_akisi" src="assets/screenshots/theme-aurora-akisi.webp" width="1280" height="800" alt="AnimeciX home screen, Aurora Flow theme: flowing colourful background" loading="lazy" decoding="async" aria-hidden="true">
+            <img class="theme-preview is-active" data-theme-preview="alacakaranlik" src="assets/screenshots/theme-alacakaranlik.webp" width="1280" height="800" alt="AnimeciX home screen, Twilight theme: flowing colourful background" loading="lazy" decoding="async">
           </div>
         </div>
       </div>
@@ -345,9 +467,10 @@
 
   <section class="section downloads" aria-labelledby="downloads-title">
     <div class="wrap downloads-grid">
-      <div class="downloads-copy">
+      <div class="downloads-copy" data-reveal>
+        <p class="eyebrow">Downloads</p>
         <h2 id="downloads-title">Watch offline, too.</h2>
-        <p>Six connections, resume and batch download. Ready for the road.</p>
+        <p>Six connections, resume and batch download. See the time left while it downloads.</p>
         <ul class="feature-list">
           <li>
             <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#lightning"></use></svg></span>
@@ -370,12 +493,19 @@
               <span>The whole season.</span>
             </div>
           </li>
+          <li>
+            <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#clock-counter-clockwise"></use></svg></span>
+            <div>
+              <strong>Time left</strong>
+              <span>~3 min left indicator.</span>
+            </div>
+          </li>
         </ul>
       </div>
       <div class="downloads-media" data-reveal>
         <div class="media-shell">
           <div class="media-core">
-            <img src="assets/screenshots/downloads.webp" width="1280" height="800" alt="Downloads: Horimiya episode at 72 percent" loading="lazy" decoding="async">
+            <img src="assets/screenshots/downloads.webp" width="1280" height="800" alt="Downloads screen: paused Horimiya episode, progress bar and file size" loading="lazy" decoding="async">
           </div>
         </div>
       </div>
@@ -384,21 +514,24 @@
 
   <section class="section install" id="install" aria-labelledby="install-title">
     <div class="wrap">
-      <div class="install-panel">
+      <div class="install-panel" data-reveal>
         <div class="install-head">
+          <p class="eyebrow">Install</p>
           <h2 id="install-title">Install. Watch. Continue.</h2>
-          <p>AppImage, deb, rpm or Gentoo overlay. Pick your distro, start with one command.</p>
+          <p>AppImage, Flatpak, deb, rpm, Arch or Gentoo. Pick your distro, start with one command.</p>
         </div>
         <div class="tabs" role="tablist" aria-label="Install packages">
           <button class="tab" type="button" role="tab" id="tab-appimage" aria-selected="true" aria-controls="panel-appimage" tabindex="0">AppImage</button>
+          <button class="tab" type="button" role="tab" id="tab-flatpak" aria-selected="false" aria-controls="panel-flatpak" tabindex="-1">Flatpak</button>
           <button class="tab" type="button" role="tab" id="tab-debian" aria-selected="false" aria-controls="panel-debian" tabindex="-1">Debian / Ubuntu</button>
           <button class="tab" type="button" role="tab" id="tab-fedora" aria-selected="false" aria-controls="panel-fedora" tabindex="-1">Fedora</button>
+          <button class="tab" type="button" role="tab" id="tab-arch" aria-selected="false" aria-controls="panel-arch" tabindex="-1">Arch</button>
           <button class="tab" type="button" role="tab" id="tab-gentoo" aria-selected="false" aria-controls="panel-gentoo" tabindex="-1">Gentoo</button>
         </div>
         <div class="tab-panel" role="tabpanel" id="panel-appimage" aria-labelledby="tab-appimage">
           <div class="install-meta">
-            <span class="install-size">26 MB</span>
-            <span class="install-note">One file. Uses your system GTK4 and libadwaita; libmpv is bundled.</span>
+            <span class="install-tag">Single file</span>
+            <span class="install-note">Uses your system GTK4 and libadwaita; libmpv is bundled.</span>
           </div>
           <div class="code-block">
             <div class="code-head">
@@ -420,10 +553,32 @@ chmod +x AnimeciX.AppImage
             </a>
           </div>
         </div>
+        <div class="tab-panel" role="tabpanel" id="panel-flatpak" aria-labelledby="tab-flatpak" hidden>
+          <div class="install-meta">
+            <span class="install-tag">Recommended</span>
+            <span class="install-note">Installs from our own Flatpak repo; updates ship in-app or with flatpak update.</span>
+          </div>
+          <div class="code-block">
+            <div class="code-head">
+              <span class="code-label">Command</span>
+              <button class="copy-button" type="button" data-copy data-copied-label="Copied" data-failed-label="Copy failed">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#copy"></use></svg>
+                <span>Copy</span>
+              </button>
+            </div>
+            <pre><code>flatpak install --from https://veilzon.github.io/animecix-flatpak/animecix.flatpakref</code></pre>
+          </div>
+          <div class="install-actions">
+            <a class="btn btn-primary" href="https://veilzon.github.io/animecix-flatpak/animecix.flatpakref">
+              <span>Install with Flatpak</span>
+              <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download-simple"></use></svg></span>
+            </a>
+          </div>
+        </div>
         <div class="tab-panel" role="tabpanel" id="panel-debian" aria-labelledby="tab-debian" hidden>
           <div class="install-meta">
-            <span class="install-size">3.5 MB</span>
-            <span class="install-note">Ships with its dependencies.</span>
+            <span class="install-tag">Debian 12+ · Ubuntu 24.04+</span>
+            <span class="install-note">Dependencies are installed by apt; updates are handled in-app.</span>
           </div>
           <div class="code-block">
             <div class="code-head">
@@ -434,11 +589,11 @@ chmod +x AnimeciX.AppImage
               </button>
             </div>
             <pre><code>curl -L -O \
-  https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix_1.4.6_amd64.deb
-sudo apt install ./animecix_1.4.6_amd64.deb</code></pre>
+  https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix_1.5.0.0015_amd64.deb
+sudo apt install ./animecix_1.5.0.0015_amd64.deb</code></pre>
           </div>
           <div class="install-actions">
-            <a class="btn btn-primary" href="https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix_1.4.6_amd64.deb">
+            <a class="btn btn-primary" href="https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix_1.5.0.0015_amd64.deb">
               <span>Direct download</span>
               <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download-simple"></use></svg></span>
             </a>
@@ -446,8 +601,8 @@ sudo apt install ./animecix_1.4.6_amd64.deb</code></pre>
         </div>
         <div class="tab-panel" role="tabpanel" id="panel-fedora" aria-labelledby="tab-fedora" hidden>
           <div class="install-meta">
-            <span class="install-size">3.8 MB</span>
-            <span class="install-note">Ships with its dependencies.</span>
+            <span class="install-tag">Fedora 40+</span>
+            <span class="install-note">Direct RPM; dependencies are installed by dnf. COPR repo: veilzon/animecix.</span>
           </div>
           <div class="code-block">
             <div class="code-head">
@@ -458,19 +613,42 @@ sudo apt install ./animecix_1.4.6_amd64.deb</code></pre>
               </button>
             </div>
             <pre><code>curl -L -O \
-  https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix-1.4.6-1.fc40.x86_64.rpm
-sudo dnf install ./animecix-1.4.6-1.fc40.x86_64.rpm</code></pre>
+  https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix-1.5.0.0015-1.fc40.x86_64.rpm
+sudo dnf install ./animecix-1.5.0.0015-1.fc40.x86_64.rpm</code></pre>
           </div>
           <div class="install-actions">
-            <a class="btn btn-primary" href="https://github.com/veilzon/animecix-linux/releases/download/v1.4.6/animecix-1.4.6-1.fc40.x86_64.rpm">
+            <a class="btn btn-primary" href="https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0015/animecix-1.5.0.0015-1.fc40.x86_64.rpm">
               <span>Direct download</span>
               <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download-simple"></use></svg></span>
             </a>
           </div>
         </div>
+        <div class="tab-panel" role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden>
+          <div class="install-meta">
+            <span class="install-tag">pacman</span>
+            <span class="install-note">Our signed pacman repository; no AUR needed.</span>
+          </div>
+          <div class="code-block">
+            <div class="code-head">
+              <span class="code-label">Command</span>
+              <button class="copy-button" type="button" data-copy data-copied-label="Copied" data-failed-label="Copy failed">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#copy"></use></svg>
+                <span>Copy</span>
+              </button>
+            </div>
+            <pre><code>curl -fsSL https://veilzon.github.io/animecix-arch/install.sh -o /tmp/animecix-install.sh
+sudo bash /tmp/animecix-install.sh</code></pre>
+          </div>
+          <div class="install-actions">
+            <a class="btn btn-primary" href="https://veilzon.github.io/animecix-arch/">
+              <span>Arch repository</span>
+              <span class="btn-icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg></span>
+            </a>
+          </div>
+        </div>
         <div class="tab-panel" role="tabpanel" id="panel-gentoo" aria-labelledby="tab-gentoo" hidden>
           <div class="install-meta">
-            <span class="install-size">Source</span>
+            <span class="install-tag">Source</span>
             <span class="install-note">Portage overlay; built from source.</span>
           </div>
           <div class="code-block">
@@ -506,7 +684,8 @@ sudo emerge -av media-video/animecix</code></pre>
 
   <section class="section faq" id="faq" aria-labelledby="faq-title">
     <div class="wrap faq-grid">
-      <div class="faq-copy">
+      <div class="faq-copy" data-reveal>
+        <p class="eyebrow">FAQ</p>
         <h2 id="faq-title">Short answers.</h2>
         <p>More on GitHub.</p>
         <a class="text-link" href="https://github.com/veilzon/animecix-linux/issues" target="_blank" rel="noopener">
@@ -514,36 +693,43 @@ sudo emerge -av media-video/animecix</code></pre>
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
         </a>
       </div>
-      <div class="faq-list">
-        <details>
+      <div class="faq-list" data-reveal>
+        <details name="faq">
           <summary>
             <span>Is the AppImage enough on its own?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
-          <p>You need GTK4 and libadwaita on your system; the AppImage bundles libmpv. The deb and rpm packages install mpv/libmpv as a dependency.</p>
+          <p>You need GTK4 and libadwaita on your system; the AppImage bundles libmpv. Flatpak ships with its own libmpv. The deb and rpm packages install mpv/libmpv as a dependency.</p>
         </details>
-        <details>
+        <details name="faq">
+          <summary>
+            <span>How do animated themes work?</span>
+            <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
+          </summary>
+          <p>In Aurora Flow and Twilight, slowly drifting colour flows are drawn with GPU shaders. You can turn them off in Settings → Appearance → Animated Theme Background. They respect reduced motion and pause while the window is hidden.</p>
+        </details>
+        <details name="faq">
           <summary>
             <span>How do downloads work?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
-          <p>Six connections, resume and batch download. Choose the folder in Settings.</p>
+          <p>Six connections, resume and batch download. Downloads show the estimated time left. Choose the folder in Settings.</p>
         </details>
-        <details>
+        <details name="faq">
           <summary>
             <span>What does Anime4K do?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
           <p>Real-time upscaling in MPV. Light, Ultra and Sharpening modes.</p>
         </details>
-        <details>
+        <details name="faq">
           <summary>
             <span>Does it auto-update?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
           </summary>
-          <p>The AppImage checks on every launch. You can turn it off in Settings.</p>
+          <p>AppImage, .deb, .rpm, Arch and Flatpak installs check for new versions; you can turn it off in Settings. On Flatpak you can also use <code>flatpak update</code>.</p>
         </details>
-        <details>
+        <details name="faq">
           <summary>
             <span>Is this official?</span>
             <span class="faq-plus"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></span>
@@ -556,10 +742,11 @@ sudo emerge -av media-video/animecix</code></pre>
 
   <section class="section final-cta" aria-labelledby="cta-title">
     <div class="wrap">
-      <div class="cta-panel">
+      <div class="cta-panel" data-reveal>
         <div class="cta-copy">
+          <p class="eyebrow">Linux x86_64</p>
           <h2 id="cta-title">The next episode is waiting.</h2>
-          <p class="cta-meta">Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.4.6 <span class="dot-sep" aria-hidden="true">·</span> 26 MB</p>
+          <p class="cta-meta">v1.5.0.0015 <span class="dot-sep" aria-hidden="true">·</span> AppImage <span class="dot-sep" aria-hidden="true">·</span> Flatpak <span class="dot-sep" aria-hidden="true">·</span> deb <span class="dot-sep" aria-hidden="true">·</span> rpm</p>
         </div>
         <div class="cta-actions">
           <a class="btn btn-primary" href="#install">
@@ -580,15 +767,32 @@ sudo emerge -av media-video/animecix</code></pre>
         <img src="assets/icon.png" width="28" height="28" alt="">
         <span>AnimeciX</span>
       </a>
-      <p>Third-party client. Not official.</p>
+      <p>A desktop client for anime, series and movies on Linux. Third-party; not official.</p>
     </div>
-    <nav class="footer-links" aria-label="Footer menu">
-      <a href="https://github.com/veilzon/animecix-linux/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>
+    <nav class="footer-col" aria-label="Page links">
+      <p class="footer-title">Page</p>
+      <a href="#features">Features</a>
+      <a href="#whats-new">What's new</a>
+      <a href="#themes">Themes</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <nav class="footer-col" aria-label="Source links">
+      <p class="footer-title">Source</p>
       <a href="https://github.com/veilzon/animecix-linux" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/veilzon/animecix-linux/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/veilzon/animecix-linux/issues" target="_blank" rel="noopener">Issues</a>
-      <a href="index.html" hreflang="tr" lang="tr">Türkçe</a>
+      <a href="https://github.com/veilzon/animecix-linux/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a>
     </nav>
+    <div class="footer-col">
+      <p class="footer-title">Language</p>
+      <a href="index.html" hreflang="tr" lang="tr">Türkçe</a>
+      <a href="en.html" hreflang="en" lang="en" aria-current="page">English</a>
+    </div>
+  </div>
+  <div class="wrap footer-base">
+    <p>© 2026 AnimeciX <span class="dot-sep" aria-hidden="true">·</span> Linux x86_64 <span class="dot-sep" aria-hidden="true">·</span> v1.5.0.0015</p>
+    <p>Under the MIT license</p>
   </div>
 </footer>
 
