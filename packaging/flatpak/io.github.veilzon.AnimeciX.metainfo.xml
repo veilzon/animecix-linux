@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0016" date="2026-12-20">
+      <description>
+        <p>Kapak görselleri: İndirilen bölümlerden veya eski geçmiş kayıtlarından açılan yapımlarda (ör. K-On!) kapaklar artık yükleniyor; geçici yükleme hatalarında otomatik yeniden deneniyor ve bozuk önbellek temizleniyor.</p>
+      </description>
+    </release>
     <release version="1.5.0.0015" date="2026-12-20">
       <description>
         <p>Modern yazı tipi: Arayüz, altyazı ve şarkı kartı yazıları gömülü Sora yazı tipiyle yenilendi; Türkçe karakterler ve değişken kalınlıklar desteklenir.</p>

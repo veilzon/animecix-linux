@@ -1,3 +1,11 @@
+# Changelog — v1.5.0.0016
+
+- **Kapak görselleri:** İndirilen bölümlerden veya eski geçmiş kayıtlarından
+  açılan yapımlarda (ör. K-On!) kapaklar artık yükleniyor; geçici yükleme
+  hatalarında otomatik yeniden deneniyor ve bozuk önbellek temizleniyor.
+- **Klipler:** Yarım/özel bölüm numarası taşıyan klipler (ör. 4.5) akışın
+  açılmasını engellemiyor; "Klipler" rafı yeniden görünüyor.
+
 # Changelog — v1.5.0.0015
 
 - **Modern yazı tipi:** Arayüz, altyazı ve şarkı kartı yazıları gömülü Sora

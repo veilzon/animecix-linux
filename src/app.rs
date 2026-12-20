@@ -6118,6 +6118,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0016" {
+        return Some((
+            "Yenilikler (v1.5.0.0016)",
+            vec![
+                "Kapak görselleri: İndirilen bölümlerden veya eski geçmiş kayıtlarından açılan yapımlarda (ör. K-On!) kapaklar artık yükleniyor; geçici hatalarda otomatik yeniden deneniyor.",
+                "Klipler: Yarım/özel bölüm numaralı klipler (ör. 4.5) akışı bozmuyor; Klipler rafı yeniden görünüyor.",
+            ],
+        ));
+    }
     if v == "1.5.0.0015" {
         return Some((
             "Yenilikler (v1.5.0.0015)",
@@ -6562,6 +6571,10 @@ mod decide_retry_tests {
 
     #[test]
     fn changelog_items_accept_four_part_build() {
+        let (_, items) = super::changelog_items("1.5.0.0016").expect("1.5.0.0016 notları");
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().any(|i| i.contains("Kapak görselleri")));
+        assert!(items.iter().any(|i| i.contains("Klipler")));
         let (_, items) = super::changelog_items("1.5.0.0015").expect("1.5.0.0015 notları");
         assert_eq!(items.len(), 10);
         assert!(items.iter().any(|i| i.contains("Modern yazı tipi")));
