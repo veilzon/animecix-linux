@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'VERSION'
+      - 'scripts/update-site-version.py'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -26,6 +28,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Site sürümünü VERSION ile eşitle
+        run: python3 scripts/update-site-version.py
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
