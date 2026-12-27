@@ -126,7 +126,7 @@ fi
 * Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0025-1
 - AnimeciX 1.5.0.0025 paketi
 - Android uygulamasi ve QR ile telefon esitleme
-- Modern QR tarama ekrani, sade arayuz ve bolum kapaklari
+- Modern QR tarama ekrani ve bolum kapaklari
 
 * Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0022-1
 - AnimeciX 1.5.0.0022 paketi

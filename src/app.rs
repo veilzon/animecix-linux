@@ -6133,9 +6133,8 @@ fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
             vec![
                 "Android uygulaması: AnimeciX artık telefonlarda; ana sayfa, keşfet, kitaplık, indirmeler ve yerleşik oynatıcı tek uygulamada.",
                 "QR ile eşitleme: Telefon ve bilgisayar arasında izleme geçmişi, favoriler ve maraton iki yönlü eşitlenir; uygulamalar kapalıyken de arka planda sürer.",
-                "Modern QR tarama: Telefondaki QR tarama ekranı Material 3 tasarımına kavuştu; ışık düğmesi ve anlık uyarılar eklendi.",
-                "Bölüm kapakları: Kapak fotoğrafı olmayan bölümler için oynatılan videodan kare alınarak kapak oluşturulur; ek internet tüketilmez.",
-                "Sade arayüz: Gereksiz teknik açıklamalar kaldırıldı; arama, indirmeler, kitaplık ve oynatıcı ekranları sadeleştirildi.",
+                "Modern QR tarama: Telefondaki QR tarama ekranı yenilendi; ışık düğmesi ve anlık uyarılar eklendi.",
+                "Bölüm kapakları: Kapak fotoğrafı olmayan bölümler artık oynatma sırasında otomatik kapak kazanıyor; ek internet tüketilmez.",
             ],
         ));
     }
