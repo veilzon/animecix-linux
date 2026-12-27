@@ -11,7 +11,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 jni = "0.21"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip", "http2", "charset"] }
 percent-encoding = "2"
