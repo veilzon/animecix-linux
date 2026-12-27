@@ -5985,7 +5985,16 @@ impl App {
             return;
         };
         let videos = crate::ui::changelog::videos_for(version);
-        crate::ui::changelog::present(&self.window, heading, &items, videos);
+        let images = crate::ui::changelog::images_for(version);
+        let apk_url = crate::ui::changelog::apk_url(version);
+        crate::ui::changelog::present(
+            &self.window,
+            heading,
+            &items,
+            videos,
+            images,
+            apk_url.as_deref(),
+        );
     }
 
     /// Açılış/giriş sessiz senkronu: favori birleşir + sunucu geçmişi
@@ -6118,6 +6127,56 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0025" {
+        return Some((
+            "Yenilikler (v1.5.0.0025)",
+            vec![
+                "Android uygulaması: AnimeciX artık telefonlarda; ana sayfa, keşfet, kitaplık, indirmeler ve yerleşik oynatıcı tek uygulamada.",
+                "QR ile eşitleme: Telefon ve bilgisayar arasında izleme geçmişi, favoriler ve maraton iki yönlü eşitlenir; uygulamalar kapalıyken de arka planda sürer.",
+                "Modern QR tarama: Telefondaki QR tarama ekranı Material 3 tasarımına kavuştu; ışık düğmesi ve anlık uyarılar eklendi.",
+                "Bölüm kapakları: Kapak fotoğrafı olmayan bölümler için oynatılan videodan kare alınarak kapak oluşturulur; ek internet tüketilmez.",
+                "Sade arayüz: Gereksiz teknik açıklamalar kaldırıldı; arama, indirmeler, kitaplık ve oynatıcı ekranları sadeleştirildi.",
+            ],
+        ));
+    }
+    if v == "1.5.0.0022" {
+        return Some((
+            "Yenilikler (v1.5.0.0022)",
+            vec![
+                "Geçmiş eşitleme: Bir tarafta silinen geçmiş kayıtları diğer tarafta geri gelmiyor.",
+                "Favori kaldırma: Favoriden çıkarılan yapımlar her yerde anında kalkıyor.",
+                "Bölüm kapakları: Kapağı olmayan bölümler için videonun ortasından kare alınıyor.",
+            ],
+        ));
+    }
+    if v == "1.5.0.0021" {
+        return Some((
+            "Yenilikler (v1.5.0.0021)",
+            vec![
+                "Güvenli eşitleme: Eşitleme diğer taraftaki verileri topluca silmiyor.",
+                "İzlendi işaretleri: Bölüm listesinde ve maratonda izlendi olarak işaretlenen bölümler iki tarafta da sayılıyor.",
+                "Maraton verisi: Maraton listen ve ilerlemen eşitlemede kaybolmuyor.",
+            ],
+        ));
+    }
+    if v == "1.5.0.0020" {
+        return Some((
+            "Yenilikler (v1.5.0.0020)",
+            vec![
+                "Maraton eşitleme: Maratondan silinen yapımlar hem masaüstünde hem telefonda anında kaldırılıyor.",
+                "Telefon eşitleme servisi güncellemeden sonra otomatik yenileniyor.",
+            ],
+        ));
+    }
+    if v == "1.5.0.0019" {
+        return Some((
+            "Yenilikler (v1.5.0.0019)",
+            vec![
+                "Telefonla eşitleme: Ayarlar'daki QR kodu Android uygulamasından okutun; izleme geçmişi, favoriler ve maraton iki yönlü eşitlenir.",
+                "VeilzonSubs güncel katalog: Yeni eklenen seriler ve bölümler otomatik bulunup oynatılır.",
+            ],
+        ));
+    }
     if v == "1.5.0.0016" {
         return Some((
             "Yenilikler (v1.5.0.0016)",
@@ -6571,6 +6630,10 @@ mod decide_retry_tests {
 
     #[test]
     fn changelog_items_accept_four_part_build() {
+        let (title, items) = super::changelog_items("1.5.0.0025").expect("1.5.0.0025 notları");
+        assert!(title.contains("1.5.0.0025"));
+        assert!(items.iter().any(|i| i.contains("Android uygulaması")));
+        assert!(items.iter().any(|i| i.contains("QR ile eşitleme")));
         let (_, items) = super::changelog_items("1.5.0.0016").expect("1.5.0.0016 notları");
         assert_eq!(items.len(), 2);
         assert!(items.iter().any(|i| i.contains("Kapak görselleri")));

@@ -10,6 +10,9 @@ use crate::icons;
 use crate::update;
 
 pub(crate) fn activate(app: &adw::Application) {
+    if let Err(e) = crate::sync::ensure_daemon_running() {
+        eprintln!("[SYNC] arka plan servisi başlatılamadı: {e}");
+    }
     if let Some(win) = app
         .active_window()
         .or_else(|| app.windows().into_iter().next())

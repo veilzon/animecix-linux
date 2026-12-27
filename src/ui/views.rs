@@ -553,6 +553,82 @@ fn refresh_socket_combo(combo: &adw::ComboRow, candidates: &[crate::discord_rpc:
     combo.set_model(Some(&gtk::StringList::new(&refs)));
 }
 
+fn build_sync_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    group.set_title("Telefonla Eşitleme (QR)");
+    let _ = crate::sync::ensure_daemon_running();
+    match crate::sync::qr_info() {
+        Ok((payload, host, pairing)) => {
+            let row = adw::ActionRow::new();
+            row.set_title("QR Kodu");
+            row.set_subtitle(&format!(
+                "Telefondan AnimeciX > Ayarlar > Cihaz Eşitleme bölümünden QR kodu okutun. Adres: {host}:{}",
+                pairing.port
+            ));
+            group.add(&row);
+
+            let area = gtk::DrawingArea::new();
+            area.set_content_width(240);
+            area.set_content_height(240);
+            area.set_halign(gtk::Align::Center);
+            area.set_margin_top(12);
+            area.set_margin_bottom(12);
+            let (size, modules) = crate::sync::qr_matrix(&payload).unwrap_or((0, Vec::new()));
+            area.set_draw_func(move |_, cr, w, h| {
+                cr.set_source_rgb(1.0, 1.0, 1.0);
+                cr.rectangle(0.0, 0.0, w as f64, h as f64);
+                let _ = cr.fill();
+                if size > 0 && !modules.is_empty() {
+                    let quiet = 4usize;
+                    let total = size + quiet * 2;
+                    let side = w.min(h) as f64;
+                    let module = (side / total as f64).floor().max(1.0);
+                    let origin_x = (w as f64 - module * total as f64) / 2.0;
+                    let origin_y = (h as f64 - module * total as f64) / 2.0;
+                    cr.set_source_rgb(0.05, 0.05, 0.06);
+                    for y in 0..size {
+                        for x in 0..size {
+                            if modules[y * size + x] {
+                                cr.rectangle(
+                                    origin_x + (x + quiet) as f64 * module,
+                                    origin_y + (y + quiet) as f64 * module,
+                                    module,
+                                    module,
+                                );
+                            }
+                        }
+                    }
+                    let _ = cr.fill();
+                }
+            });
+            group.add(&area);
+
+            let info = adw::ActionRow::new();
+            info.set_title("Bağlantı Bilgisi");
+            info.set_subtitle(&format!("{host} • Port {}", pairing.port));
+            group.add(&info);
+
+            let hint = gtk::Label::new(Some(
+                "Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Eşitleme uygulamalar kapalıyken de arka planda sürer.",
+            ));
+            hint.set_wrap(true);
+            hint.set_xalign(0.0);
+            hint.add_css_class("dim-label");
+            hint.set_margin_start(14);
+            hint.set_margin_end(14);
+            hint.set_margin_bottom(8);
+            group.add(&hint);
+        }
+        Err(e) => {
+            let row = adw::ActionRow::new();
+            row.set_title("QR kodu oluşturulamadı");
+            row.set_subtitle(&e);
+            group.add(&row);
+        }
+    }
+    group
+}
+
 pub struct SettingsView;
 
 impl SettingsView {
@@ -1614,6 +1690,7 @@ impl SettingsView {
         }
 
         root.append(&watch_group);
+        root.append(&build_sync_group());
 
         let data_group = adw::PreferencesGroup::new();
         data_group.set_title("Veri Yönetimi");

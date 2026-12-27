@@ -9,7 +9,28 @@ pub struct ChangelogVideo {
     pub caption: &'static str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangelogImage {
+    pub file: &'static str,
+    pub title: &'static str,
+    pub caption: &'static str,
+}
+
 pub const PREVIEW_VERSION: &str = "1.4.0";
+pub const ANDROID_RELEASE_VERSION: &str = "1.5.0.0025";
+
+const ANDROID_IMAGES: &[ChangelogImage] = &[
+    ChangelogImage {
+        file: "android-home.png",
+        title: "Android uygulaması",
+        caption: "Ana sayfa, keşfet ve kitaplık tek uygulamada",
+    },
+    ChangelogImage {
+        file: "android-sync.png",
+        title: "Telefon eşitleme",
+        caption: "QR kodla bağlan; geçmiş ve favoriler eşitlensin",
+    },
+];
 
 const VIDEOS: &[ChangelogVideo] = &[
     ChangelogVideo {
@@ -37,7 +58,33 @@ pub fn videos_for(version: &str) -> &'static [ChangelogVideo] {
     }
 }
 
+pub fn images_for(version: &str) -> &'static [ChangelogImage] {
+    if version == ANDROID_RELEASE_VERSION {
+        ANDROID_IMAGES
+    } else {
+        &[]
+    }
+}
+
+pub fn apk_url(version: &str) -> Option<String> {
+    if version == ANDROID_RELEASE_VERSION {
+        Some(format!(
+            "https://github.com/veilzon/animecix-linux/releases/download/v{version}/AnimeciX-{version}-mobile.apk"
+        ))
+    } else {
+        None
+    }
+}
+
 pub fn video_path(file: &str) -> Option<PathBuf> {
+    asset_path(file)
+}
+
+pub fn image_path(file: &str) -> Option<PathBuf> {
+    asset_path(file)
+}
+
+fn asset_path(file: &str) -> Option<PathBuf> {
     let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
     let exe = std::env::current_exe().ok();
     video_candidates(appdir.as_deref(), exe.as_deref(), file)
@@ -73,6 +120,8 @@ pub fn present(
     heading: &str,
     items: &[&str],
     videos: &[ChangelogVideo],
+    images: &[ChangelogImage],
+    apk_url: Option<&str>,
 ) {
     let dlg = adw::Window::new();
     dlg.set_title(Some(heading));
@@ -84,7 +133,14 @@ pub fn present(
         (1280, 800)
     };
     let (width, height, video_side) = popup_metrics(parent_w, parent_h);
-    dlg.set_default_size(width, if videos.is_empty() { 560 } else { height });
+    dlg.set_default_size(
+        width,
+        if videos.is_empty() && images.is_empty() {
+            560
+        } else {
+            height
+        },
+    );
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let titlebar = adw::HeaderBar::new();
@@ -103,10 +159,16 @@ pub fn present(
     content.set_hexpand(true);
 
     let mut close_video: Option<gtk::Video> = None;
+    if !images.is_empty() {
+        content.append(&image_strip(images));
+    }
     if !videos.is_empty() {
         let (carousel_box, video) = carousel(videos, video_side);
         close_video = Some(video);
         content.append(&carousel_box);
+    }
+    if let Some(url) = apk_url {
+        content.append(&download_row(url));
     }
 
     let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -143,6 +205,94 @@ pub fn present(
     }
 
     dlg.present();
+}
+
+fn image_strip(images: &[ChangelogImage]) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    section.set_margin_top(14);
+    section.set_margin_start(18);
+    section.set_margin_end(18);
+
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    row.set_halign(gtk::Align::Center);
+    row.set_hexpand(true);
+
+    for item in images {
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        card.set_size_request(200, -1);
+        let wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        wrap.add_css_class("changelog-image-wrap");
+        wrap.set_overflow(gtk::Overflow::Hidden);
+        wrap.set_size_request(200, 433);
+
+        match image_path(item.file) {
+            Some(path) => {
+                let picture = gtk::Picture::for_filename(&path);
+                picture.set_content_fit(gtk::ContentFit::Cover);
+                picture.set_can_shrink(true);
+                picture.set_hexpand(true);
+                picture.set_vexpand(true);
+                wrap.append(&picture);
+            }
+            None => {
+                let fallback = gtk::Label::new(Some("Görsel yüklenemedi"));
+                fallback.add_css_class("dim-label");
+                fallback.set_halign(gtk::Align::Center);
+                fallback.set_valign(gtk::Align::Center);
+                fallback.set_hexpand(true);
+                fallback.set_vexpand(true);
+                wrap.append(&fallback);
+            }
+        }
+        card.append(&wrap);
+
+        let title = gtk::Label::new(Some(item.title));
+        title.add_css_class("changelog-video-title");
+        title.set_xalign(0.0);
+        title.set_max_width_chars(26);
+        card.append(&title);
+
+        let caption = gtk::Label::new(Some(item.caption));
+        caption.add_css_class("changelog-video-caption");
+        caption.set_xalign(0.0);
+        caption.set_wrap(true);
+        caption.set_max_width_chars(26);
+        card.append(&caption);
+
+        row.append(&card);
+    }
+
+    section.append(&row);
+    section
+}
+
+fn download_row(url: &str) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.add_css_class("changelog-download-row");
+    row.set_margin_top(12);
+    row.set_margin_start(18);
+    row.set_margin_end(18);
+
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    let title = gtk::Label::new(Some("Android uygulaması"));
+    title.add_css_class("changelog-video-title");
+    title.set_xalign(0.0);
+    text.append(&title);
+    let file_name = url.rsplit('/').next().unwrap_or("APK");
+    let caption = gtk::Label::new(Some(&format!("{file_name} • Telefon ve tabletler için")));
+    caption.add_css_class("changelog-video-caption");
+    caption.set_xalign(0.0);
+    caption.set_wrap(true);
+    text.append(&caption);
+    row.append(&text);
+
+    let link = gtk::LinkButton::with_label(url, "APK indir");
+    link.add_css_class("changelog-download-link");
+    link.set_valign(gtk::Align::Center);
+    link.set_tooltip_text(Some(url));
+    row.append(&link);
+    row
 }
 
 fn popup_metrics(parent_w: i32, parent_h: i32) -> (i32, i32, i32) {
@@ -307,6 +457,24 @@ mod tests {
                 .len();
             assert!(len > 100_000, "{} çok küçük: {len}", p.display());
         }
+    }
+
+    #[test]
+    fn android_release_has_screenshots_and_apk_link() {
+        let images = images_for(ANDROID_RELEASE_VERSION);
+        assert_eq!(images.len(), 2);
+        assert_eq!(images[0].file, "android-home.png");
+        for image in images {
+            let path = image_path(image.file).expect("Android ekran görüntüsü bulunamadı");
+            let len = std::fs::metadata(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+                .len();
+            assert!(len > 10_000, "{} çok küçük: {len}", path.display());
+        }
+        let url = apk_url(ANDROID_RELEASE_VERSION).expect("APK bağlantısı yok");
+        assert!(url.ends_with("/v1.5.0.0025/AnimeciX-1.5.0.0025-mobile.apk"));
+        assert!(images_for("1.5.0.0022").is_empty());
+        assert!(apk_url("1.5.0.0022").is_none());
     }
 
     #[test]

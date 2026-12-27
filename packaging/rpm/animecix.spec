@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0016
+Version:        1.5.0.0025
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -48,7 +48,9 @@ curl -fsSL --retry 3 -o yggstack-linux-amd64 \
 %endif
 
 %build
-cargo build --release --locked
+# Test/dağıtım paketinde RPM'in varsayılan debuginfo bayraklarını kullanma;
+# Cargo profili (LTO + strip) yeterli ve derleme süresini kısaltır.
+RUSTFLAGS="" cargo build --release --locked
 
 %install
 install -Dm644 LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
@@ -121,6 +123,28 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0025-1
+- AnimeciX 1.5.0.0025 paketi
+- Android uygulamasi ve QR ile telefon esitleme
+- Modern QR tarama ekrani, sade arayuz ve bolum kapaklari
+
+* Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0022-1
+- AnimeciX 1.5.0.0022 paketi
+- Gecmis silme esitlemesi, favori kaldirma ve bolum kapaklari duzeltmeleri
+
+* Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0021-1
+- AnimeciX 1.5.0.0021 paketi
+- Guvenli esitleme: veri silme korumasi, izlendi isaretleri ve maraton aktarimi
+
+* Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0020-1
+- AnimeciX 1.5.0.0020 paketi
+- Telefonla esitleme sirasinda maraton silme ve zaman damgasi duzeltmeleri
+
+* Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0019-1
+- AnimeciX 1.5.0.0019 paketi
+- Telefonla QR eslestirme ve arka planda veri esitleme
+- VeilzonSubs yeni bolumlerin otomatik katalogdan acilmasi
+
 * Sun Dec 20 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0016-1
 - AnimeciX 1.5.0.0016 paketi
 - Kapak yukleme ve onbellek duzeltmeleri

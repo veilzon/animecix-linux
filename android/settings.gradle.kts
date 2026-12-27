@@ -23,6 +23,11 @@ dependencyResolutionManagement {
       }
     }
     mavenCentral()
+    maven("https://yuroyami.github.io/maven") {
+      content {
+        includeModuleByRegex("io\\.github\\.yuroyami", "libmpvkt.*")
+      }
+    }
   }
 }
 

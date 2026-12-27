@@ -32,6 +32,7 @@ libloading = "0.8"
 aes = "0.8"
 ctr = "0.9"
 cpal = "0.15"
+qrcodegen = "1.8"
 
 [[bin]]
 name = "animecix-calendar"

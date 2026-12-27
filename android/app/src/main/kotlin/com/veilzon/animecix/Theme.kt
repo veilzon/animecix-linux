@@ -75,16 +75,31 @@ private val AppTypography =
         labelSmall = baseTypography.labelSmall.copy(fontFamily = SansFamily, fontWeight = FontWeight.Medium),
     )
 
+private fun desktopThemeSeed(theme: String): Color =
+    when (theme) {
+        "bordo" -> Color(0xFFE5484D)
+        "orman" -> Color(0xFF2EC27E)
+        "lacivert" -> Color(0xFF62A0EA)
+        "mor" -> Color(0xFF7C3AED)
+        "aurora" -> Color(0xFF38BDF8)
+        "gunbatimi" -> Color(0xFFFB923C)
+        "neon" -> Color(0xFF22D3EE)
+        "aurora_akisi" -> Color(0xFF5EEAD4)
+        "alacakaranlik" -> Color(0xFFFB7185)
+        else -> Color(0xFF3584E4)
+    }
+
 @Composable
 fun AnimecixTheme(
     mode: AppThemeMode,
+    desktopTheme: String = "koyu",
     content: @Composable () -> Unit,
 ) {
     val dark = mode != AppThemeMode.Light
     val colorScheme =
-        remember(mode) {
+        remember(mode, desktopTheme) {
             dynamicColorScheme(
-                seedColor = Color(0xFF3584E4),
+                seedColor = desktopThemeSeed(desktopTheme),
                 isDark = dark,
                 isAmoled = mode == AppThemeMode.Amoled,
                 style = PaletteStyle.TonalSpot,

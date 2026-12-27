@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -178,7 +178,7 @@ impl Source for VeilzonSubs {
         if count == 0 {
             return Err(SourceError::Parse("katalogda .mkv dosyası yok".into()));
         }
-        let degraded = count != EXPECTED_FILES;
+        let degraded = count < EXPECTED_FILES;
         let ttl = if degraded { DEGRADED_TTL } else { CATALOG_TTL };
         self.degraded.store(degraded, Ordering::Relaxed);
         *self.cache.write().await = Some(CachedCatalog {
@@ -207,94 +207,268 @@ impl Source for VeilzonSubs {
     }
 }
 
-/// Katalog HTML'ini ayrıştırır. Dönen sayı, benzersiz `.mkv` dosya sayısıdır.
-pub fn parse_catalog(html: &str, base: &Url) -> Result<(Vec<Series>, usize), SourceError> {
+/// Worker kataloğundaki tüm `.mkv` bağlantılarını (çözülmüş göreli yol, tam URL)
+/// olarak döndürür. Aynı yol ikinci kez sayılmaz; K-On! ve K-On-VVC ayrı yollardır.
+fn worker_links(html: &str, base: &Url) -> Result<Vec<(String, String)>, SourceError> {
     let re = mkv_regex();
     let mut seen: HashSet<String> = HashSet::new();
-    let mut s1 = Series {
-        id: SERIES_KON_OVA.into(),
-        title: "K-On! OVA".into(),
-        season: 1,
-        episodes: Vec::new(),
-    };
-    let mut s2 = Series {
-        id: SERIES_KON_S2.into(),
-        title: "K-On!!".into(),
-        season: 2,
-        episodes: Vec::new(),
-    };
-
+    let mut out = Vec::new();
     for cap in re.captures_iter(html) {
         let href = cap.get(1).map(|m| m.as_str()).unwrap_or("");
         let decoded = percent_decode_str(href).decode_utf8_lossy();
         let decoded = decoded.split('?').next().unwrap_or(&decoded);
-        let filename = decoded.rsplit('/').next().unwrap_or(decoded).trim();
-        if !filename.to_ascii_lowercase().ends_with(".mkv") || !seen.insert(filename.to_string()) {
+        let path = decoded.trim_start_matches('/').to_string();
+        if path.is_empty() || !path.to_ascii_lowercase().ends_with(".mkv") {
             continue;
         }
-        let stem = filename[..filename.len() - 4].to_string();
+        if !seen.insert(path.to_ascii_lowercase()) {
+            continue;
+        }
         let joined = base
             .join(decoded)
-            .or_else(|_| base.join(filename))
-            .map_err(|e| SourceError::Parse(format!("{filename}: {e}")))?;
-        let url = joined.to_string();
-        let audio = vec!["ja".to_string()];
-        let subtitles = vec!["tr".to_string()];
+            .or_else(|_| base.join(&path))
+            .map_err(|e| SourceError::Parse(format!("{path}: {e}")))?;
+        out.push((path, joined.to_string()));
+    }
+    Ok(out)
+}
 
-        if stem.eq_ignore_ascii_case("S1-OVA") {
-            s1.episodes.push(Episode {
+/// K-On eşlemesi: dosya kökünden (S1-OVA / S2-NN / S2-OVA) sezon ve bölüm üretir.
+fn kon_episode_parts(stem: &str, url: &str) -> Option<(u32, Episode)> {
+    let audio = vec!["ja".to_string()];
+    let subtitles = vec!["tr".to_string()];
+    if stem.eq_ignore_ascii_case("S1-OVA") {
+        return Some((
+            1,
+            Episode {
                 id: "S1-OVA".into(),
                 title: "Live House!".into(),
                 number: None,
                 kind: EpisodeKind::Ova,
-                stream_url: url,
+                stream_url: url.to_string(),
                 audio,
                 subtitles,
-            });
-        } else if stem.eq_ignore_ascii_case("S2-OVA") {
-            s2.episodes.push(Episode {
+            },
+        ));
+    }
+    if stem.eq_ignore_ascii_case("S2-OVA") {
+        return Some((
+            2,
+            Episode {
                 id: "S2-OVA".into(),
                 title: "K-On!! OVA".into(),
                 number: None,
                 kind: EpisodeKind::Ova,
-                stream_url: url,
+                stream_url: url.to_string(),
                 audio,
                 subtitles,
-            });
-        } else if let Some(rest) = stem.strip_prefix("S2-") {
-            let Ok(num) = rest.parse::<u32>() else {
-                continue;
-            };
-            if !(1..=26).contains(&num) {
+            },
+        ));
+    }
+    let rest = stem.strip_prefix("S2-")?;
+    let num = rest.parse::<u32>().ok()?;
+    if !(1..=26).contains(&num) {
+        return None;
+    }
+    Some((
+        2,
+        Episode {
+            id: format!("S2-{num:02}"),
+            title: format!("K-On!! {num:02}"),
+            number: Some(num),
+            kind: EpisodeKind::Regular,
+            stream_url: url.to_string(),
+            audio,
+            subtitles,
+        },
+    ))
+}
+
+/// Yeni klasör düzeni: `<animecixId>-<slug>/S01E02.mkv`.
+fn generic_episode_parts(stem: &str) -> Option<(u32, u32)> {
+    let lower = stem.to_ascii_lowercase();
+    let rest = lower.strip_prefix('s')?;
+    let (season, ep) = rest.split_once('e')?;
+    if season.is_empty()
+        || ep.is_empty()
+        || !season.bytes().all(|b| b.is_ascii_digit())
+        || !ep.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let season = season.parse::<u32>().ok()?;
+    let ep = ep.parse::<u32>().ok()?;
+    if season == 0 || ep == 0 {
+        return None;
+    }
+    Some((season, ep))
+}
+
+/// Katalog HTML'ini ayrıştırır. Dönen sayı, benzersiz `.mkv` dosya sayısıdır.
+///
+/// - Eski K-On!! kayıtları (`K-On!` tercih, yoksa `K-On-VVC`; klasörsüz eski fixture'lar)
+/// - Yeni dinamik klasörler: `<animecixId>-<slug>/SxxEyy.mkv`
+pub fn parse_catalog(html: &str, base: &Url) -> Result<(Vec<Series>, usize), SourceError> {
+    let links = worker_links(html, base)?;
+    let count = links.len();
+
+    let mut kon_primary: (Vec<Episode>, Vec<Episode>) = (Vec::new(), Vec::new());
+    let mut kon_vvc: (Vec<Episode>, Vec<Episode>) = (Vec::new(), Vec::new());
+    let mut generic: std::collections::BTreeMap<(String, u32), Vec<Episode>> =
+        std::collections::BTreeMap::new();
+
+    for (path, url) in &links {
+        let (folder, filename) = match path.rsplit_once('/') {
+            Some((f, n)) => (f, n),
+            None => ("", path.as_str()),
+        };
+        if filename.len() < 4 {
+            continue;
+        }
+        let stem = &filename[..filename.len() - 4];
+        let is_primary = folder.is_empty() || folder.eq_ignore_ascii_case("K-On!");
+        let is_vvc = folder.eq_ignore_ascii_case("K-On-VVC");
+        if is_primary || is_vvc {
+            if let Some((season, ep)) = kon_episode_parts(stem, url) {
+                let target = if is_vvc {
+                    &mut kon_vvc
+                } else {
+                    &mut kon_primary
+                };
+                if season == 1 {
+                    target.0.push(ep);
+                } else {
+                    target.1.push(ep);
+                }
                 continue;
             }
-            s2.episodes.push(Episode {
-                id: format!("S2-{num:02}"),
-                title: format!("K-On!! {num:02}"),
-                number: Some(num),
-                kind: EpisodeKind::Regular,
-                stream_url: url,
-                audio,
-                subtitles,
-            });
+        }
+        let Some((id_part, _slug)) = folder.split_once('-') else {
+            continue;
+        };
+        if id_part.is_empty() || !id_part.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if let Some((season, ep_num)) = generic_episode_parts(stem) {
+            generic
+                .entry((folder.to_string(), season))
+                .or_default()
+                .push(Episode {
+                    id: format!("S{season:02}E{ep_num:02}"),
+                    title: format!("{folder} {ep_num:02}"),
+                    number: Some(ep_num),
+                    kind: EpisodeKind::Regular,
+                    stream_url: url.clone(),
+                    audio: vec!["ja".to_string()],
+                    subtitles: vec!["tr".to_string()],
+                });
         }
     }
 
-    s2.episodes.sort_by_key(|e| {
-        (
-            matches!(e.kind, EpisodeKind::Ova),
-            e.number.unwrap_or(u32::MAX),
-        )
-    });
-    let count = s1.episodes.len() + s2.episodes.len();
+    // K-On: HEVC klasörü (K-On!) doluysa onu kullan; yoksa VVC klasörüne düş.
+    let kon = if kon_primary.0.is_empty() && kon_primary.1.is_empty() {
+        kon_vvc
+    } else {
+        kon_primary
+    };
     let mut series = Vec::new();
-    if !s1.episodes.is_empty() {
-        series.push(s1);
+    if !kon.0.is_empty() {
+        series.push(Series {
+            id: SERIES_KON_OVA.into(),
+            title: "K-On! OVA".into(),
+            season: 1,
+            episodes: kon.0,
+        });
     }
-    if !s2.episodes.is_empty() {
-        series.push(s2);
+    if !kon.1.is_empty() {
+        let mut s2 = kon.1;
+        s2.sort_by_key(|e| {
+            (
+                matches!(e.kind, EpisodeKind::Ova),
+                e.number.unwrap_or(u32::MAX),
+            )
+        });
+        series.push(Series {
+            id: SERIES_KON_S2.into(),
+            title: "K-On!!".into(),
+            season: 2,
+            episodes: s2,
+        });
+    }
+    for ((folder, season), mut eps) in generic {
+        eps.sort_by_key(|e| e.number.unwrap_or(u32::MAX));
+        series.push(Series {
+            id: format!("{folder}#S{season}"),
+            title: folder,
+            season,
+            episodes: eps,
+        });
     }
     Ok((series, count))
+}
+
+/// Son çekilen worker katalog bağlantıları (5 dk cache, ağ hatasında eski liste).
+fn dynamic_links() -> Vec<(String, String)> {
+    static CACHE: OnceLock<Mutex<Option<(Instant, Vec<(String, String)>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    {
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, links)) = guard.as_ref() {
+            if at.elapsed() < CATALOG_TTL {
+                return links.clone();
+            }
+        }
+    }
+    let base = Url::parse(BASE_URL).ok();
+    if let (Some(base), Ok(client)) = (
+        base,
+        reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .user_agent(USER_AGENT)
+            .build(),
+    ) {
+        if let Ok(resp) = client.get(base.clone()).send() {
+            if resp.status().is_success() {
+                if let Ok(html) = resp.text() {
+                    if let Ok(links) = worker_links(&html, &base) {
+                        if !links.is_empty() {
+                            let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+                            *guard = Some((Instant::now(), links.clone()));
+                            return links;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .as_ref()
+        .map(|(_, links)| links.clone())
+        .unwrap_or_default()
+}
+
+/// Dinamik klasör eşlemesi (saf): `<titleId>-<slug>/SxxEyy.mkv` yolunu bulur.
+pub fn dynamic_filename_in_links(
+    title: &Title,
+    ep: &AppEpisode,
+    links: &[(String, String)],
+) -> Option<String> {
+    if title.is_movie() || ep.episode == 0 {
+        return None;
+    }
+    let prefix = format!("{}-", title.id).to_ascii_lowercase();
+    let target = format!("S{:02}E{:02}.mkv", ep.season.max(1), ep.episode);
+    links.iter().find_map(|(path, _)| {
+        let (folder, file) = path.rsplit_once('/')?;
+        (folder.to_ascii_lowercase().starts_with(&prefix) && file.eq_ignore_ascii_case(&target))
+            .then(|| path.clone())
+    })
+}
+
+/// Yeni eklenen VeilzonSubs bölümleri için dinamik dosya adı (worker kataloğu).
+pub fn dynamic_filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
+    dynamic_filename_in_links(title, ep, &dynamic_links())
 }
 
 fn mkv_regex() -> &'static Regex {
@@ -318,7 +492,8 @@ pub fn filename_for_episode(title: &Title, ep: &AppEpisode) -> Option<String> {
 /// Aynı eşleme; `dir` HEVC (`K-On!`) veya VVC (`K-On-VVC`) klasörüdür.
 pub fn filename_for_episode_in(title: &Title, ep: &AppEpisode, dir: &str) -> Option<String> {
     if !is_kon_title(title) {
-        return None;
+        // K-On dışındaki yeni eklenenler: worker kataloğundaki klasör adına göre.
+        return dynamic_filename_for_episode(title, ep);
     }
     let name = ep.name.to_lowercase();
     let ova = ep.episode == 0
@@ -654,6 +829,119 @@ mod tests {
         assert!(is_client_source(&list[0]));
         attach_for_episode(&mut list, &title, &ep, false);
         assert_eq!(list.len(), 1, "aynı sentetik kaynak iki kez eklenmemeli");
+    }
+
+    #[test]
+    fn dynamic_generic_folders_parse_and_map_by_animecix_id() {
+        let html = r#"<html><body>
+            <a href="/K-On-VVC/S1-OVA.mkv">S1-OVA</a>
+            <a href="/K-On-VVC/S2-05.mkv">S2-05</a>
+            <a href="/7980-pokemon-the-origin/S01E02.mkv">S01E02</a>
+            <a href="/7980-pokemon-the-origin/S01E01.mkv">S01E01</a>
+            <a href="/10846-the-rolling-girls/S01E01.mkv">rolling</a>
+        </body></html>"#;
+        let (series, count) = parse_catalog(html, &base()).unwrap();
+        assert_eq!(count, 5);
+        let kon_ova = series.iter().find(|s| s.id == SERIES_KON_OVA).unwrap();
+        let kon_s2 = series.iter().find(|s| s.id == SERIES_KON_S2).unwrap();
+        assert_eq!(
+            kon_ova.episodes[0].stream_url,
+            format!("{BASE_URL}K-On-VVC/S1-OVA.mkv")
+        );
+        assert!(kon_s2.episodes[0].stream_url.contains("/K-On-VVC/"));
+        let pokemon = series
+            .iter()
+            .find(|s| s.id.starts_with("7980-pokemon-the-origin#S"))
+            .expect("generic Pokemon series");
+        assert_eq!(pokemon.episodes.len(), 2);
+        assert_eq!(pokemon.episodes[0].id, "S01E01");
+        assert_eq!(pokemon.episodes[1].id, "S01E02");
+        assert_eq!(
+            pokemon.episodes[1].stream_url,
+            format!("{BASE_URL}7980-pokemon-the-origin/S01E02.mkv")
+        );
+        let rolling = series
+            .iter()
+            .find(|s| s.id.starts_with("10846-the-rolling-girls#S"))
+            .expect("generic Rolling Girls series");
+        assert_eq!(rolling.episodes.len(), 1);
+
+        let links = worker_links(html, &base()).unwrap();
+        let pokemon_title = crate::api::Title {
+            id: 7980,
+            name: "Pokemon: The Origin".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let ep = |episode| crate::api::Episode {
+            season: 1,
+            episode,
+            name: format!("{episode}. Bölüm"),
+        };
+        assert_eq!(
+            dynamic_filename_in_links(&pokemon_title, &ep(2), &links).as_deref(),
+            Some("7980-pokemon-the-origin/S01E02.mkv")
+        );
+        assert!(dynamic_filename_in_links(&pokemon_title, &ep(3), &links).is_none());
+        let rolling_title = crate::api::Title {
+            id: 10846,
+            name: "The Rolling Girls".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            dynamic_filename_in_links(&rolling_title, &ep(1), &links).as_deref(),
+            Some("10846-the-rolling-girls/S01E01.mkv")
+        );
+    }
+
+    #[test]
+    #[ignore]
+    fn live_worker_dynamic_mapping_for_new_folders() {
+        let html = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent(USER_AGENT)
+            .build()
+            .unwrap()
+            .get(BASE_URL)
+            .send()
+            .unwrap()
+            .text()
+            .unwrap();
+        let (series, count) = parse_catalog(&html, &base()).unwrap();
+        assert!(count >= 61, "beklenen dinamik katalog, gelen {count}");
+        assert!(series.iter().any(|s| s.id.starts_with("7980-")));
+        assert!(series.iter().any(|s| s.id.starts_with("10846-")));
+
+        let pokemon = crate::api::Title {
+            id: 7980,
+            name: "Pokemon: The Origin".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let ep1 = crate::api::Episode {
+            season: 1,
+            episode: 1,
+            name: "1. Bölüm".into(),
+        };
+        let fs = fansub_for_episode(&pokemon, &ep1).expect("dinamik Pokemon kaynağı");
+        assert_eq!(fs.name, "VeilzonSubs");
+        assert!(is_client_source(&fs));
+        assert_eq!(fs.mirrors[0].quality.as_deref(), Some(STATIC_QUALITY));
+        assert_eq!(
+            fs.mirrors[0].url,
+            format!("{BASE_URL}7980-pokemon-the-origin/S01E01.mkv")
+        );
+
+        let rolling = crate::api::Title {
+            id: 10846,
+            name: "The Rolling Girls".into(),
+            title_type: Some("anime".into()),
+            ..Default::default()
+        };
+        let fs = fansub_for_episode(&rolling, &ep1).expect("dinamik Rolling Girls kaynağı");
+        assert!(fs.mirrors[0]
+            .url
+            .ends_with("/10846-the-rolling-girls/S01E01.mkv"));
     }
 
     #[test]

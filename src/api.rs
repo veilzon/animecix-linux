@@ -4539,8 +4539,8 @@ impl Client {
                     .unwrap_or(0),
             },
         );
-        if st.history.len() > 30 {
-            st.history.truncate(30);
+        if st.history.len() > 200 {
+            st.history.truncate(200);
         }
         self.save_state(&st);
     }

@@ -611,6 +611,27 @@
 .changelog-dot.active {
     background-color: @accent_color;
 }
+.changelog-image-wrap {
+    border-radius: 18px;
+    background-color: #000;
+    border: 1px solid alpha(currentColor, 0.12);
+}
+.changelog-download-row {
+    padding: 12px 14px;
+    border-radius: 16px;
+    background-color: alpha(@accent_color, 0.10);
+    border: 1px solid alpha(@accent_color, 0.28);
+}
+.changelog-download-link {
+    padding: 8px 16px;
+    border-radius: 999px;
+    background-color: @accent_color;
+    color: @accent_fg_color;
+    font-weight: 700;
+}
+.changelog-download-link:hover {
+    background-color: alpha(@accent_color, 0.88);
+}
 
 /* === Modern karşılama ekranı === */
 .welcome-root {

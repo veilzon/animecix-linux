@@ -16,13 +16,17 @@ android {
     applicationId = "com.veilzon.animecix"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.5.0.0016-mobile"
+    versionCode = 10
+    versionName = "1.5.0.0025-mobile"
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = false
+      signingConfig = signingConfigs.getByName("debug")
     }
   }
 
@@ -50,4 +54,9 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.activity.compose)
   implementation(libs.material.kolor)
+  implementation(libs.coil.compose)
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.libmpvkt.compose)
+  implementation(libs.okhttp)
+  implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

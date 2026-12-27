@@ -1,0 +1,25 @@
+[package]
+name = "animecix_mobile_core"
+version = "0.1.0"
+edition = "2021"
+description = "AnimeciX mobil Rust çekirdeği (JNI köprüsü)"
+publish = false
+
+[lib]
+name = "animecix_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip", "http2", "charset"] }
+percent-encoding = "2"
+ring = "0.17"
+base64 = "0.22"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

@@ -1,3 +1,35 @@
+# Changelog — v1.5.0.0025
+
+- **Android uygulaması:** AnimeciX artık telefonlarda; ana sayfa, keşfet, kitaplık, indirmeler ve yerleşik oynatıcı tek uygulamada.
+- **QR ile eşitleme:** Telefon ve bilgisayar arasında izleme geçmişi, favoriler ve maraton iki yönlü eşitlenir; uygulamalar kapalıyken de arka planda sürer.
+- **Modern QR tarama:** Telefondaki QR tarama ekranı Material 3 tasarımına kavuştu; ışık düğmesi ve anlık uyarılar eklendi.
+- **Bölüm kapakları:** Kapak fotoğrafı olmayan bölümler için oynatılan videodan kare alınarak kapak oluşturulur; ek internet tüketilmez.
+- **Sade arayüz:** Gereksiz teknik açıklamalar kaldırıldı; arama, indirmeler, kitaplık ve oynatıcı ekranları sadeleştirildi.
+
+**Android APK:** [AnimeciX-1.5.0.0025-mobile.apk](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0025/AnimeciX-1.5.0.0025-mobile.apk)
+
+# Changelog — v1.5.0.0022
+
+- **Geçmiş eşitleme:** Geçmiş kayıtları artık ayrı ve silme bilgileriyle eşitleniyor; bir tarafta silinen geçmiş diğer tarafta geri gelmiyor.
+- **Favori kaldırma:** Favoriden çıkarma işlemi anında ve eşitlemede kalıcı olarak uygulanıyor.
+- **Bölüm kapakları:** Kapak fotoğrafı olmayan bölümlerin kapağı, oynatılabilir bir video kaynağının ortasından kare alınarak oluşturuluyor.
+
+# Changelog — v1.5.0.0021
+
+- **Güvenli eşitleme:** Eşitleme artık diğer taraftaki verileri topluca silmiyor; yalnızca tek tek silinen kayıtlar kaldırılıyor.
+- **İzlendi işaretleri:** Masaüstünde veya telefonda “izlendi” işaretlenen bölümler iki tarafta da bölüm listesine, maraton ilerlemesine ve geçmişe yansıyor.
+- **Maraton verisi:** Maraton listesi ve izlenme durumu eşitleme sırasında kaybolmuyor.
+
+# Changelog — v1.5.0.0020
+
+- **Maraton eşitleme:** Maratondan silinen yapımlar artık hem masaüstünde hem telefonda anında kaldırılıyor; eşitleme sırasında silme kayıtları geri gelmiyor.
+- **Telefon eşitleme servisi:** Güncellemeden sonra arka plan eşitleme servisi otomatik yenileniyor.
+
+# Changelog — v1.5.0.0019
+
+- **Telefonla eşitleme (QR):** Ayarlar > Telefonla Eşitleme (QR) bölümündeki QR kodu Android uygulamasından okutun; izleme geçmişi, favoriler ve maraton iki yönlü olarak birkaç saniye içinde eşitlenir. Uygulamalar kapalıyken de eşitleme arka planda sürer.
+- **VeilzonSubs güncel katalog:** Yeni eklenen seriler ve bölümler (ör. Pokémon: The Origin, The Rolling Girls) katalogdan otomatik bulunup oynatılır.
+
 # Changelog — v1.5.0.0016
 
 - **Kapak görselleri:** İndirilen bölümlerden veya eski geçmiş kayıtlarından

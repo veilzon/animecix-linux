@@ -29,6 +29,7 @@ mod segmented;
 mod skip;
 mod startup;
 mod stats;
+mod sync;
 mod theme;
 mod ui;
 mod update;
@@ -64,6 +65,10 @@ fn main() {
     let raw_args: Vec<String> = std::env::args().collect();
     if raw_args.iter().any(|a| a == "--check-libmpv") {
         return diagnostics::cmd_check_libmpv();
+    }
+    if raw_args.iter().any(|a| a == "--sync-daemon") {
+        sync::run_daemon();
+        return;
     }
     if let Some(pos) = raw_args.iter().position(|a| a == "--player-smoke") {
         let path = raw_args.get(pos + 1).cloned().unwrap_or_default();
