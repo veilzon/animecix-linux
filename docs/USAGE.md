@@ -40,7 +40,7 @@
 - **Canlı işlemler:** Asistan bir işlem yaparken hangi adımda olduğunu canlı satırda gösterir; metin nazikçe parlar. Birden fazla adım gereken işlerde önce kısa bir plan cümlesi yazar, sonra adımları katlanabilir bir “Toplam N işlem” grubunda toplar. Tek adımlı komutlarda ekstra anlatım yapmaz.
 - **Çok adımlı işler:** “Bunu favorilere ekle ve bugün yayını var mı söyle” gibi istekleri birden fazla araçla tamamlar. Gerekirse katalog, takvim, kitaplık veya yardım araçlarını kullanır; gerekirse yakın bir sayfayı açar.
 - **Onay:** Silme, toplu indirme ve ayar değişiklikleri önce onay ister. Belirsiz başlıklarda kısa seçenekler sunar.
-- **Kontroller:** İş sürerken panel odak kaybında kapanmaz; **Durdur** veya `Esc` ile durdurabilirsin. Boştayken `Esc`, dışarı tıklama veya sağ üstteki `×` paneli kapatır. **Yeni** düğmesi konuşmayı sıfırlar; `↑`/`↓` yazılan komutları gezinir.
+- **Kontroller:** İş sürerken panel odak kaybında kapanmaz; **Durdur** veya `Esc` ile durdurabilirsin. Boştayken `Esc`, dışarı tıklama veya sağ üstteki `×` paneli kapatır; `↑`/`↓` yazılan komutları gezinir.
 - **Not:** OpenCode Go hesabı ve anahtarı gerekir; kullanım OpenCode Go kotasından düşer.
 
 ## Mobil Takvim

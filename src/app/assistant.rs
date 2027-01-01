@@ -197,17 +197,6 @@ impl App {
                 }
             });
         }
-        {
-            let weak = self.self_weak.borrow().clone();
-            let pw = Rc::downgrade(&palette);
-            palette.connect_new_chat(move || {
-                if let Some(app) = weak.as_ref().and_then(|w| w.upgrade()) {
-                    if let Some(p) = pw.upgrade() {
-                        app.assistant_new_chat(&p);
-                    }
-                }
-            });
-        }
         *self.assistant_palette.borrow_mut() = Some(palette.clone());
         palette.present();
         let s = self.settings.borrow();
@@ -305,21 +294,6 @@ impl App {
         self.assistant_gen
             .set(self.assistant_gen.get().wrapping_add(1));
         palette.show_stopped();
-    }
-
-    fn assistant_new_chat(&self, palette: &Rc<Palette>) {
-        if let Some(c) = self.assistant_cancel.borrow_mut().take() {
-            c.store(true, Ordering::Relaxed);
-        }
-        self.assistant_gen
-            .set(self.assistant_gen.get().wrapping_add(1));
-        {
-            let mut hist = self.assistant_history.borrow_mut();
-            hist.clear();
-            hist.push(assistant::system_message());
-        }
-        palette.clear_conversation();
-        palette.present();
     }
 
     fn assistant_request_model(&self, run: Rc<AgentRun>) {

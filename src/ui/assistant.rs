@@ -7,7 +7,6 @@ use std::time::Duration;
 
 type SubmitCb = Rc<RefCell<Option<Rc<dyn Fn(String)>>>>;
 type StopCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
-type NewCb = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 #[derive(Clone)]
 pub struct AssistantCard {
@@ -54,13 +53,6 @@ pub struct Palette {
     state: Rc<RefCell<PaletteState>>,
     submit_cb: SubmitCb,
     stop_cb: StopCb,
-    new_cb: NewCb,
-}
-
-fn clear_box(b: &gtk::Box) {
-    while let Some(child) = b.first_child() {
-        b.remove(&child);
-    }
 }
 
 fn scroll_bottom(sw: &gtk::ScrolledWindow) {
@@ -114,6 +106,11 @@ impl Palette {
 
         let badge = gtk::Label::new(Some("AI"));
         badge.add_css_class("assistant-badge");
+        badge.set_size_request(28, 28);
+        badge.set_xalign(0.5);
+        badge.set_yalign(0.5);
+        badge.set_halign(gtk::Align::Center);
+        badge.set_valign(gtk::Align::Center);
         top_row.append(&badge);
 
         let heading = gtk::Label::new(Some("Asistan"));
@@ -121,12 +118,6 @@ impl Palette {
         heading.set_hexpand(true);
         heading.set_halign(gtk::Align::Start);
         top_row.append(&heading);
-
-        let new_btn = gtk::Button::with_label("Yeni");
-        new_btn.add_css_class("flat");
-        new_btn.add_css_class("assistant-head-btn");
-        new_btn.set_tooltip_text(Some("Yeni sohbet"));
-        top_row.append(&new_btn);
 
         let stop_btn = gtk::Button::with_label("Durdur");
         stop_btn.add_css_class("flat");
@@ -184,7 +175,6 @@ impl Palette {
 
         let submit_cb: SubmitCb = Rc::new(RefCell::new(None));
         let stop_cb: StopCb = Rc::new(RefCell::new(None));
-        let new_cb: NewCb = Rc::new(RefCell::new(None));
         let running = Rc::new(Cell::new(false));
         let state = Rc::new(RefCell::new(PaletteState::default()));
         let history: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
@@ -309,7 +299,6 @@ impl Palette {
             state,
             submit_cb,
             stop_cb,
-            new_cb,
         };
 
         // Durdur düğmesi.
@@ -341,28 +330,6 @@ impl Palette {
                 }
             });
         }
-        // Yeni sohbet.
-        {
-            let new_c = palette.new_cb.clone();
-            let clear_body = palette.body.clone();
-            let scroll = palette.scroll.clone();
-            let state = palette.state.clone();
-            let run = palette.running.clone();
-            let stop_btn = palette.stop_btn.clone();
-            new_btn.connect_clicked(move |_| {
-                let cb = new_c.borrow().clone();
-                if let Some(cb) = cb {
-                    cb();
-                } else {
-                    clear_box(&clear_body);
-                    scroll.set_visible(false);
-                    *state.borrow_mut() = PaletteState::default();
-                    run.set(false);
-                    stop_btn.set_visible(false);
-                }
-            });
-        }
-
         palette
     }
 
@@ -372,10 +339,6 @@ impl Palette {
 
     pub fn connect_stop(&self, cb: impl Fn() + 'static) {
         *self.stop_cb.borrow_mut() = Some(Rc::new(cb));
-    }
-
-    pub fn connect_new_chat(&self, cb: impl Fn() + 'static) {
-        *self.new_cb.borrow_mut() = Some(Rc::new(cb));
     }
 
     pub fn present(&self) {
@@ -393,14 +356,6 @@ impl Palette {
 
     pub fn is_running(&self) -> bool {
         self.running.get()
-    }
-
-    pub fn clear_conversation(&self) {
-        clear_box(&self.body);
-        self.scroll.set_visible(false);
-        *self.state.borrow_mut() = PaletteState::default();
-        self.running.set(false);
-        self.stop_btn.set_visible(false);
     }
 
     fn remove_thinking(&self) {
@@ -489,7 +444,7 @@ impl Palette {
         }
         st.stream_text.push_str(delta);
         if let Some(lbl) = st.stream_label.as_ref() {
-            lbl.set_text(&st.stream_text);
+            lbl.set_markup(&markdown_to_pango(&st.stream_text));
         }
         drop(st);
         scroll_bottom(&self.scroll);
@@ -850,5 +805,233 @@ impl Palette {
         }
         assistant_box.append(&wrap);
         scroll_bottom(&self.scroll);
+    }
+}
+
+fn escape_pango(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn escape_attr(s: &str) -> String {
+    escape_pango(s).replace('"', "&quot;")
+}
+
+fn inline_markdown(s: &str) -> String {
+    let mut out = String::new();
+    let mut i = 0usize;
+    let mut text_start = 0usize;
+    while i < s.len() {
+        let rest = &s[i..];
+        if rest.starts_with("**") {
+            if let Some(rel) = rest[2..].find("**") {
+                let inner = &rest[2..2 + rel];
+                if !inner.is_empty() {
+                    out.push_str(&escape_pango(&s[text_start..i]));
+                    out.push_str("<b>");
+                    out.push_str(&inline_markdown(inner));
+                    out.push_str("</b>");
+                    i += 2 + rel + 2;
+                    text_start = i;
+                    continue;
+                }
+            }
+            i += 2;
+            continue;
+        }
+        if rest.starts_with('`') {
+            if let Some(rel) = rest[1..].find('`') {
+                let inner = &rest[1..1 + rel];
+                if !inner.is_empty() {
+                    out.push_str(&escape_pango(&s[text_start..i]));
+                    out.push_str("<tt>");
+                    out.push_str(&escape_pango(inner));
+                    out.push_str("</tt>");
+                    i += 1 + rel + 1;
+                    text_start = i;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if rest.starts_with('[') {
+            if let Some(close) = rest.find("](") {
+                if let Some(end_rel) = rest[close + 2..].find(')') {
+                    let end = close + 2 + end_rel;
+                    let label = &rest[1..close];
+                    let url = &rest[close + 2..end];
+                    if !label.is_empty() && !url.is_empty() {
+                        out.push_str(&escape_pango(&s[text_start..i]));
+                        out.push_str("<a href=\"");
+                        out.push_str(&escape_attr(url));
+                        out.push_str("\">");
+                        out.push_str(&inline_markdown(label));
+                        out.push_str("</a>");
+                        i += end + 1;
+                        text_start = i;
+                        continue;
+                    }
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if rest.starts_with('*') {
+            if let Some(rel) = rest[1..].find('*') {
+                let inner = &rest[1..1 + rel];
+                if !inner.is_empty() {
+                    out.push_str(&escape_pango(&s[text_start..i]));
+                    out.push_str("<i>");
+                    out.push_str(&inline_markdown(inner));
+                    out.push_str("</i>");
+                    i += 1 + rel + 1;
+                    text_start = i;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        let ch = rest.chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    out.push_str(&escape_pango(&s[text_start..]));
+    out
+}
+
+pub fn markdown_to_pango(input: &str) -> String {
+    let normalized = input.replace("\r\n", "\n");
+    let mut out = String::new();
+    let mut in_code = false;
+    let mut code_buf = String::new();
+    for raw_line in normalized.split('\n') {
+        let trimmed = raw_line.trim_start();
+        if trimmed.starts_with("```") {
+            if in_code {
+                out.push_str("<tt>");
+                out.push_str(&escape_pango(code_buf.trim_end_matches('\n')));
+                out.push_str("</tt>\n");
+                code_buf.clear();
+                in_code = false;
+            } else {
+                in_code = true;
+            }
+            continue;
+        }
+        if in_code {
+            code_buf.push_str(raw_line);
+            code_buf.push('\n');
+            continue;
+        }
+        let hashes = trimmed.chars().take_while(|&c| c == '#').count();
+        if (1..=6).contains(&hashes)
+            && trimmed
+                .chars()
+                .nth(hashes)
+                .map(|c| c == ' ')
+                .unwrap_or(false)
+        {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            let rest = trimmed[hashes + 1..].trim().trim_end_matches('#').trim();
+            out.push_str("<b>");
+            out.push_str(&inline_markdown(rest));
+            out.push_str("</b>\n");
+            continue;
+        }
+        if matches!(trimmed, "---" | "***" | "___") {
+            if !out.ends_with("\n\n") {
+                out.push('\n');
+            }
+            continue;
+        }
+        let indent = raw_line.len() - trimmed.len();
+        if let Some(rest) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+            .or_else(|| trimmed.strip_prefix("• "))
+        {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            if indent > 0 {
+                for _ in 0..(indent / 2).min(3) {
+                    out.push_str("  ");
+                }
+            }
+            out.push_str("• ");
+            out.push_str(&inline_markdown(rest));
+            out.push('\n');
+            continue;
+        }
+        if trimmed.is_empty() {
+            if !out.ends_with("\n\n") {
+                out.push('\n');
+            }
+            continue;
+        }
+        out.push_str(&inline_markdown(raw_line));
+        out.push('\n');
+    }
+    if in_code && !code_buf.is_empty() {
+        out.push_str("<tt>");
+        out.push_str(&escape_pango(code_buf.trim_end_matches('\n')));
+        out.push_str("</tt>\n");
+    }
+    while out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_renders_bold_bullets_and_paragraphs() {
+        let input = "- **Dan Da Dan** (8.9) — Lise aşkı, paranormal gizem.\n- **SPY×FAMILY** (8.7) — Komedi ve aksiyon.\n\nDaha sakin bir şey istersen söyle.";
+        let html = markdown_to_pango(input);
+        assert!(html.contains("• <b>Dan Da Dan</b> (8.9)"));
+        assert!(html.contains("• <b>SPY×FAMILY</b> (8.7)"));
+        assert!(!html.contains("**"));
+        assert!(!html.contains("\n- "));
+        assert!(html.contains("\n\nDaha sakin"));
+    }
+
+    #[test]
+    fn markdown_renders_inline_code_italic_links_and_escapes() {
+        let html = markdown_to_pango(
+            "Denemek için `kubectl` ya da *yardım*. Ayrıca [Kaynak](https://example.com/a?x=1&y=2) ve 5 < 6 & 7 > 2.",
+        );
+        assert!(html.contains("<tt>kubectl</tt>"));
+        assert!(html.contains("<i>yardım</i>"));
+        assert!(html.contains("<a href=\"https://example.com/a?x=1&amp;y=2\">Kaynak</a>"));
+        assert!(html.contains("5 &lt; 6 &amp; 7 &gt; 2"));
+    }
+
+    #[test]
+    fn markdown_renders_headings_and_code_blocks() {
+        let html = markdown_to_pango("## Başlık\n\n```\nlet x = 1 < 2;\n```");
+        assert!(html.contains("<b>Başlık</b>"));
+        assert!(html.contains("<tt>let x = 1 &lt; 2;</tt>"));
+    }
+
+    #[test]
+    fn markdown_leaves_unclosed_markers_as_text() {
+        let html = markdown_to_pango("**yarım cümle");
+        assert!(html.contains("**yarım cümle"));
+        let html = markdown_to_pango("normal *işaretsiz metin");
+        assert!(html.contains("*işaretsiz metin"));
     }
 }

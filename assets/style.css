@@ -751,11 +751,12 @@ window.assistant-window {
     padding: 2px 4px 2px 8px;
 }
 .assistant-badge {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: 999px;
     font-size: 0.68em;
     font-weight: 800;
-    letter-spacing: 0.07em;
-    padding: 3px 7px;
-    border-radius: 999px;
     background-color: alpha(@accent_color, 0.22);
     color: #FFFFFF;
     border: 1px solid alpha(@accent_color, 0.35);
