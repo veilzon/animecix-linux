@@ -2,6 +2,16 @@
 
 [← README](../README.md)
 
+## Android
+
+1. [Releases](https://github.com/veilzon/animecix-linux/releases/latest) sayfasından ya da doğrudan [AnimeciX-1.5.0.0027-mobile.apk](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0027/AnimeciX-1.5.0.0027-mobile.apk) dosyasını indir.
+2. Dosyayı telefonda açıp kurulumu onayla. Telefon "bilinmeyen kaynak" izni isterse bu izni ver.
+3. Play Protect tarama isterse "Tara"ya dokun; uyarı çıkarsa "Daha fazla ayrıntı → Yine de yükle" ile devam et.
+
+Android 8.0 ve üzeri, arm64 telefonlar içindir. Favoriler, geçmiş ve maraton telefon ile bilgisayar arasında eşitlenir.
+
+> Daha önceki deneme sürümünü kurduysan, yeni sürümü kurmadan önce eski uygulamayı kaldırman gerekir; eşitlenmiş favoriler, geçmiş ve maraton yeniden kurunca geri gelir.
+
 ## Flatpak (önerilen)
 
 Flatpak kuruluysa tek komutla kur:
@@ -131,6 +141,7 @@ Bu sürüm `~amd64` olarak işaretlidir; gerekli bileşenler kurulum sırasında
 - **.rpm:** Fedora 40+.
 - **Arch:** güncel Arch Linux.
 - **Gentoo:** `~amd64`.
+- **Android:** Android 8.0 ve üzeri, arm64 telefon.
 
 > Tüm sürümler ve eski paketler: [Releases](https://github.com/veilzon/animecix-linux/releases).
 
@@ -155,6 +166,7 @@ Uygulama AppImage, .deb, .rpm, Arch ve Flatpak kurulumlarında başlangıçta ye
   başlangıçta bildirir.
 - **Paralel indirme:** Güncelleme dosyaları birden çok bağlantıyla indirilir;
   sunucu desteklemezse tek bağlantıya düşülür.
+- **Android:** Yeni sürümü Releases sayfasından indirip kurarak güncellersin.
 Kaynaktan derlenen sürümde otomatik güncelleme kapalıdır.
 
 ## Kaynaktan derleme
