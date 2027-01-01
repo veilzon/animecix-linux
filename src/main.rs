@@ -3,6 +3,8 @@ mod app;
 mod aria;
 mod assistant;
 mod assistant_read;
+mod assistant_settings;
+mod assistant_skills;
 mod auth;
 mod calendar_feed;
 mod covers;

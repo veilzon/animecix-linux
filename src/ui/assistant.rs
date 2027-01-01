@@ -831,9 +831,9 @@ fn inline_markdown(s: &str) -> String {
     let mut text_start = 0usize;
     while i < s.len() {
         let rest = &s[i..];
-        if rest.starts_with("**") {
-            if let Some(rel) = rest[2..].find("**") {
-                let inner = &rest[2..2 + rel];
+        if let Some(after) = rest.strip_prefix("**") {
+            if let Some(rel) = after.find("**") {
+                let inner = &after[..rel];
                 if !inner.is_empty() {
                     out.push_str(&escape_pango(&s[text_start..i]));
                     out.push_str("<b>");
@@ -847,9 +847,9 @@ fn inline_markdown(s: &str) -> String {
             i += 2;
             continue;
         }
-        if rest.starts_with('`') {
-            if let Some(rel) = rest[1..].find('`') {
-                let inner = &rest[1..1 + rel];
+        if let Some(after) = rest.strip_prefix('`') {
+            if let Some(rel) = after.find('`') {
+                let inner = &after[..rel];
                 if !inner.is_empty() {
                     out.push_str(&escape_pango(&s[text_start..i]));
                     out.push_str("<tt>");
@@ -885,9 +885,9 @@ fn inline_markdown(s: &str) -> String {
             i += 1;
             continue;
         }
-        if rest.starts_with('*') {
-            if let Some(rel) = rest[1..].find('*') {
-                let inner = &rest[1..1 + rel];
+        if let Some(after) = rest.strip_prefix('*') {
+            if let Some(rel) = after.find('*') {
+                let inner = &after[..rel];
                 if !inner.is_empty() {
                     out.push_str(&escape_pango(&s[text_start..i]));
                     out.push_str("<i>");

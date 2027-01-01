@@ -75,25 +75,6 @@ fn arg_bool(a: &Value, key: &str) -> Option<bool> {
     })
 }
 
-fn value_bool(v: &Value) -> Option<bool> {
-    v.as_bool().or_else(|| {
-        v.as_i64().map(|n| n != 0).or_else(|| {
-            v.as_str().map(|s| {
-                matches!(
-                    s.trim().to_lowercase().as_str(),
-                    "true" | "1" | "evet" | "aç" | "ac" | "on" | "var" | "aktif"
-                )
-            })
-        })
-    })
-}
-
-fn value_num(v: &Value) -> Option<f64> {
-    v.as_f64()
-        .or_else(|| v.as_i64().map(|n| n as f64))
-        .or_else(|| v.as_str().and_then(parse_num))
-}
-
 fn norm(s: &str) -> String {
     s.trim().to_lowercase()
 }
@@ -554,12 +535,12 @@ impl App {
         if assistant::is_destructive(&call) {
             let summary = assistant::summarize_call(&call);
             let label = match call.name.as_str() {
-                "delete_download" => "Sil",
+                "delete_download" | "delete_skill" => "Sil",
                 "download_episode" => "İndir",
                 "set_setting" | "run_action" => "Uygula",
                 _ => "Onayla",
             };
-            let destructive = call.name == "delete_download";
+            let destructive = matches!(call.name.as_str(), "delete_download" | "delete_skill");
             let this_ok = self.clone_ref();
             let run_ok = run.clone();
             let calls_ok = calls.clone();
@@ -748,6 +729,45 @@ impl App {
                 };
                 done(res);
             }
+            "get_settings" => {
+                let query = arg_str(&call.arguments, "query");
+                let snap = {
+                    let s = self.settings.borrow();
+                    crate::assistant_settings::describe_settings(&s, query)
+                };
+                done(Ok(snap));
+            }
+            "list_skills" => {
+                done(Ok(crate::assistant_skills::skills_snapshot()));
+            }
+            "save_skill" => match crate::assistant_skills::save_skill(&call.arguments) {
+                Ok(skill) => {
+                    self.ops
+                        .info("Yetenek kaydedildi", &skill.name, Duration::from_secs(2));
+                    let params: Vec<String> =
+                        skill.parameters.iter().map(|p| p.name.clone()).collect();
+                    done(Ok(json!({
+                        "id": skill.id,
+                        "name": skill.name,
+                        "description": skill.description,
+                        "steps": skill.steps.len(),
+                        "parameters": params,
+                        "next": "Bu yeteneği çalıştırmak için run_action aracını action: \"skill:<id>\" ile çağır."
+                    })));
+                }
+                Err(e) => done(Err(e)),
+            },
+            "delete_skill" => {
+                let key = arg_str(&call.arguments, "skill").unwrap_or("").to_string();
+                match crate::assistant_skills::delete_skill(&key) {
+                    Ok(skill) => {
+                        self.ops
+                            .info("Yetenek silindi", &skill.name, Duration::from_secs(2));
+                        done(Ok(json!({"id": skill.id, "name": skill.name})));
+                    }
+                    Err(e) => done(Err(e)),
+                }
+            }
             "run_action" => {
                 let action = arg_str(&call.arguments, "action").unwrap_or("").to_string();
                 let params = call
@@ -815,6 +835,9 @@ impl App {
     }
 
     fn assistant_execute_action(&self, action: &str, params: &Value) -> Result<Value, String> {
+        if let Some(skill) = action.strip_prefix("skill:") {
+            return crate::assistant_skills::prepare_run(skill, params);
+        }
         match action {
             "theme.set" => {
                 let value = params
@@ -2044,94 +2067,75 @@ impl App {
         let value = a
             .get("value")
             .ok_or_else(|| "İşlem anlaşılamadı".to_string())?;
-        let mut s = self.settings.borrow().clone();
-        let mut apply_scale = false;
-        let mut apply_theme = false;
-        let mut apply_parallel = false;
-        match key {
-            "theme" => {
-                let raw = value.as_str().unwrap_or("").trim().to_lowercase();
-                let mapped = match raw.as_str() {
-                    "dark" | "koyu" => "koyu",
-                    "bordo" | "burgundy" | "maroon" => "bordo",
-                    "orman" | "forest" | "yesil" | "yeşil" => "orman",
-                    "lacivert" | "navy" | "mavi" => "lacivert",
-                    "mor" | "purple" => "mor",
-                    "aurora" => "aurora",
-                    "gunbatimi" | "gün batımı" | "günbatımı" | "sunset" => "gunbatimi",
-                    "neon" => "neon",
-                    "aurora_akisi" | "aurora akışı" | "aurora akisi" => "aurora_akisi",
-                    "alacakaranlik" | "alacakaranlık" | "twilight" => "alacakaranlik",
-                    _ => "",
-                };
-                if !crate::theme::THEMES.iter().any(|(id, _)| *id == mapped) {
-                    return Err("Geçersiz tema".to_string());
-                }
-                s.theme = mapped.to_string();
-                apply_theme = true;
-            }
-            "max_parallel_downloads" => {
-                let n = value_num(value).ok_or_else(|| "Geçersiz değer".to_string())?;
-                s.max_parallel_downloads = (n.round() as i64).clamp(1, 32) as u64;
-                apply_parallel = true;
-            }
-            "auto_next"
-            | "auto_skip_outro"
-            | "embedded_skip_button"
-            | "embedded_song_card"
-            | "show_intro_hint"
-            | "show_music_hint" => {
-                let b = value_bool(value).ok_or_else(|| "Geçersiz değer".to_string())?;
-                match key {
-                    "auto_next" => s.auto_next = b,
-                    "auto_skip_outro" => s.auto_skip_outro = b,
-                    "embedded_skip_button" => s.embedded_skip_button = b,
-                    "embedded_song_card" => s.embedded_song_card = b,
-                    "show_intro_hint" => s.show_intro_hint = b,
-                    "show_music_hint" => s.show_music_hint = b,
-                    _ => {}
-                }
-            }
-            "upscale" => {
-                let raw = value.as_str().unwrap_or("").trim().to_lowercase();
-                let v = match raw.as_str() {
-                    "off" | "kapalı" | "kapali" | "yok" | "none" => "off",
-                    "hafif" | "light" | "soft" | "yumuşak" => "hafif",
-                    "sharp" | "keskin" => "sharp",
-                    "ultra" => "ultra",
-                    "hafif_keskin" | "hafif keskin" => "hafif_keskin",
-                    _ => return Err("Geçersiz değer".to_string()),
-                };
-                s.upscale = v.to_string();
-            }
-            "hwdec" => {
-                let raw = value.as_str().unwrap_or("").trim().to_lowercase();
-                let v = match raw.as_str() {
-                    "off" | "kapalı" | "kapali" | "yok" | "none" => "off",
-                    "auto" | "otomatik" => "auto",
-                    _ => return Err("Geçersiz değer".to_string()),
-                };
-                s.hwdec = v.to_string();
-            }
-            "ui_scale" => {
-                let n = value_num(value).ok_or_else(|| "Geçersiz değer".to_string())?;
-                let n = if n > 2.0 { n / 100.0 } else { n };
-                s.ui_scale = (n as f32).clamp(1.0, 1.25);
-                apply_scale = true;
-            }
-            _ => return Err("Bu ayar desteklenmiyor".to_string()),
+        let old = self.settings.borrow().clone();
+        let mut new_s = old.clone();
+        crate::assistant_settings::apply_value(&mut new_s, key, value)?;
+        *self.settings.borrow_mut() = new_s.clone();
+        self.client.save_settings(&new_s);
+
+        if new_s.calendar_watch && !old.calendar_watch {
+            self.follow_tick();
         }
-        *self.settings.borrow_mut() = s.clone();
-        self.client.save_settings(&s);
-        if apply_theme {
-            self.apply_theme_now(&s.theme);
+        if !new_s.calendar_watch {
+            crate::follow_store::stop_daemon();
         }
-        if apply_scale {
-            self.apply_ui_scale();
+        if new_s.calendar_watch && new_s.calendar_watch_autostart {
+            if let Err(e) = crate::desktop::install_follow_autostart() {
+                eprintln!("[WATCH] autostart kurulamadı: {e}");
+            }
+        } else {
+            crate::follow_store::remove_autostart();
         }
-        if apply_parallel {
+        let want_auto = new_s.calendar_watch && new_s.calendar_watch_autostart;
+        let had_auto = old.calendar_watch && old.calendar_watch_autostart;
+        if want_auto && !had_auto {
+            if let Err(e) = crate::desktop::spawn_follow_daemon() {
+                eprintln!("[WATCH] {e}");
+                self.ops
+                    .info("Arka plan takipçisi", &e, Duration::from_secs(5));
+            }
+        } else if !want_auto && had_auto {
+            crate::follow_store::stop_daemon();
+            glib::timeout_add_local_once(
+                Duration::from_millis(1500),
+                crate::follow_store::stop_daemon,
+            );
+        }
+
+        self.discord_rpc
+            .configure(crate::discord_rpc::DiscordConfig {
+                enabled: new_s.discord_rpc_enabled,
+                socket: new_s.discord_rpc_socket.clone(),
+            });
+        if new_s.max_parallel_downloads != old.max_parallel_downloads {
             self.dl_manager
-                .set_max_parallel(s.max_parallel_downloads as usize);
+                .set_max_parallel(new_s.max_parallel_downloads as usize);
+        }
+        self.apply_ui_scale();
+        crate::theme::set_keyboard_focus_ring(new_s.keyboard_focus_ring);
+        self.apply_theme_now(&new_s.theme);
+        if new_s.show_home_hero != old.show_home_hero {
+            self.home_dirty.set(true);
+            self.schedule_layout_rebuild();
+        }
+        if new_s.cover_quality != old.cover_quality {
+            self.ops.info(
+                "Kapak kalitesi değişti",
+                "Yeni kapaklar için yeniden başlatma gerekebilir.",
+                Duration::from_secs(4),
+            );
+        }
+        if new_s.light_mode != old.light_mode {
+            self.ops.info(
+                "Hafif mod",
+                "Yeniden başlatınca geçerli olur.",
+                Duration::from_secs(3),
+            );
+        }
+        if new_s.news_font_size != old.news_font_size
+            && matches!(self.page_history.borrow().last(), Some(Page::Settings))
+        {
+            self.show_page(&Page::Settings);
         }
         self.ops
             .info("Ayar kaydedildi", key, Duration::from_secs(2));
@@ -2158,8 +2162,6 @@ mod tests {
         assert_eq!(arg_f64(&a, "value"), Some(80.0));
         assert_eq!(arg_bool(&a, "enabled"), Some(true));
         assert_eq!(arg_str(&a, "title"), Some("K-On!!"));
-        assert_eq!(value_num(&json!("110")), Some(110.0));
-        assert_eq!(value_bool(&json!("false")), Some(false));
     }
 
     #[test]

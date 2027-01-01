@@ -973,17 +973,45 @@ pub fn execute_read_tool(
         "find_action" => {
             let query = arg_str(args, "query").unwrap_or("");
             let limit = arg_u64(args, "limit").unwrap_or(6).clamp(1, 12) as usize;
-            let actions: Vec<Value> = crate::assistant::find_actions(query, limit)
+            let mut actions: Vec<Value> = crate::assistant_skills::search_skills(query, limit)
                 .into_iter()
-                .map(|a| {
+                .map(|s| {
+                    let params: Vec<String> = s
+                        .parameters
+                        .iter()
+                        .map(|p| {
+                            if p.required {
+                                format!("{} (zorunlu): {}", p.name, p.description)
+                            } else {
+                                format!("{}: {}", p.name, p.description)
+                            }
+                        })
+                        .collect();
                     json!({
-                        "id": a.id,
-                        "label": a.label,
-                        "description": a.description,
-                        "params": a.params,
+                        "id": format!("skill:{}", s.id),
+                        "label": s.name,
+                        "description": s.description,
+                        "params": params.join("; "),
+                        "kind": "skill",
                     })
                 })
                 .collect();
+            let remaining = limit.saturating_sub(actions.len());
+            if remaining > 0 {
+                actions.extend(
+                    crate::assistant::find_actions(query, remaining)
+                        .into_iter()
+                        .map(|a| {
+                            json!({
+                                "id": a.id,
+                                "label": a.label,
+                                "description": a.description,
+                                "params": a.params,
+                                "kind": "action",
+                            })
+                        }),
+                );
+            }
             Ok(json!({"count": actions.len(), "actions": actions}))
         }
         _ => Err("Bu araç arka planda çalıştırılamıyor".to_string()),
