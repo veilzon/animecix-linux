@@ -22,18 +22,25 @@
 
 ## Komut Asistanı (Masaüstü)
 
-`Ctrl+K` (veya sağ üstteki **Komut**) komut paletini açar. Doğal dille yazdığın komutlar uygulamada eyleme dönüşür.
+`Ctrl+K` (veya sağ üstteki **Komut**) komut panelini açar. Sohbet edebilir, soru sorabilir veya doğal dille uygulama komutları verebilirsin.
 
 - **Kurulum:** Ayarlar → AI Asistanı bölümünde OpenCode Go anahtarını girip **Test et** ile bağlantıyı doğrula. Anahtar cihazda saklanır.
 - **Örnek komutlar:**
+  - `anime öner`, `kısa komedi bir şey öner`, `karanlık fantastik ne izlesem?`
+  - `bugün ne yayınlanıyor?`, `sadece kitaplığımdan yarın ne var?`
+  - `kaldığım yerden devam et`, `favorilerimde ne var?`, `indirmeler ne durumda?`
   - `K-On!! 2. sezon 10. bölümü aç`
-  - `sonraki bölüm`, `30 sn geri sar`, `sesi %40 yap`
+  - `sonraki bölüm`, `30 sn geri sar`, `sesi %40 yap`, `1.5x yap`
   - `1080p'ye geç`, `VeilzonSubs'a geç`
   - `2024 bilim kurgu animeleri`
   - `bunu 1080p indir`, `indirmeleri duraklat`
   - `indirme bağlantısı 8 olsun`
-  - `bu şarkı ne?`, `kısa komedi bir şey öner`
-- **Davranış:** Metin yanıtları yazarken kelime kelime görünür. Silme, toplu indirme ve ayar değişiklikleri önce onay ister. `Esc`, dışarı tıklama veya sağ üstteki `×` paleti kapatır; `↑`/`↓` komut geçmişini gezinir.
+  - `bu şarkı ne?`, `tema neon olsun`, `keşfet'i aç`
+- **Öneri ve sohbet:** “Anime öner” dediğinde asistan doğrudan sayfa açmaz; favorilerin, geçmişin ve maratonuna göre katalogdan gerçek adaylar seçer, kısa gerekçelerle metin olarak sunar. Öneri kartlarındaki **Bölümleri aç** ve **Favorilere ekle** düğmelerini kullanabilirsin.
+- **Canlı işlemler:** Asistan bir işlem yaparken hangi adımda olduğunu canlı satırda gösterir; metin nazikçe parlar. Birden fazla adım gereken işlerde önce kısa bir plan cümlesi yazar, sonra adımları katlanabilir bir “Toplam N işlem” grubunda toplar. Tek adımlı komutlarda ekstra anlatım yapmaz.
+- **Çok adımlı işler:** “Bunu favorilere ekle ve bugün yayını var mı söyle” gibi istekleri birden fazla araçla tamamlar. Gerekirse katalog, takvim, kitaplık veya yardım araçlarını kullanır; gerekirse yakın bir sayfayı açar.
+- **Onay:** Silme, toplu indirme ve ayar değişiklikleri önce onay ister. Belirsiz başlıklarda kısa seçenekler sunar.
+- **Kontroller:** İş sürerken panel odak kaybında kapanmaz; **Durdur** veya `Esc` ile durdurabilirsin. Boştayken `Esc`, dışarı tıklama veya sağ üstteki `×` paneli kapatır. **Yeni** düğmesi konuşmayı sıfırlar; `↑`/`↓` yazılan komutları gezinir.
 - **Not:** OpenCode Go hesabı ve anahtarı gerekir; kullanım OpenCode Go kotasından düşer.
 
 ## Mobil Takvim

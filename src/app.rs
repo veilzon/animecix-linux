@@ -279,6 +279,7 @@ pub struct App {
     pub assistant_palette: Rc<RefCell<Option<Rc<crate::ui::assistant::Palette>>>>,
     pub assistant_gen: Rc<Cell<u64>>,
     pub assistant_cancel: Rc<RefCell<Option<Arc<std::sync::atomic::AtomicBool>>>>,
+    pub assistant_history: Rc<RefCell<Vec<serde_json::Value>>>,
     pub assistant_btn: gtk::Button,
 }
 
@@ -777,6 +778,7 @@ impl App {
             assistant_palette: Rc::new(RefCell::new(None)),
             assistant_gen: Rc::new(Cell::new(0)),
             assistant_cancel: Rc::new(RefCell::new(None)),
+            assistant_history: Rc::new(RefCell::new(vec![crate::assistant::system_message()])),
             assistant_btn,
         });
         *app_inst.self_weak.borrow_mut() = Some(Rc::downgrade(&app_inst));
@@ -1152,6 +1154,7 @@ impl App {
             assistant_palette: self.assistant_palette.clone(),
             assistant_gen: self.assistant_gen.clone(),
             assistant_cancel: self.assistant_cancel.clone(),
+            assistant_history: self.assistant_history.clone(),
             assistant_btn: self.assistant_btn.clone(),
         })
     }

@@ -21,7 +21,7 @@
 | `m` | Oynatıcıda sesi aç / kapat |
 | `Shift+M` | Uygulama içi oynatıcıda çalan şarkıyı tarayıcıda aç (harici oynatıcıda `M`) |
 | `Ctrl+RIGHT` | Yalnızca harici oynatıcıda sonraki bölüm |
-| `Esc` | Tam ekrandan / maximize'dan çık; açık komut penceresini kapat |
+| `Esc` | Tam ekrandan / maximize'dan çık; komut asistanı çalışıyorsa durdur, değilse pencereyi kapat |
 
 Bölüm hızlı araması, ana arama ve komut asistanı kısayolu *Ayarlar* ekranından
 değiştirilebilir; oynatıcı tuşları sabittir.

@@ -32,7 +32,7 @@ AppImage, .deb/.rpm, Arch, Gentoo, Android ve sistem gereksinimleri: [Kurulum](d
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme, çevrimdışı oynatma.
 - **Birlikte İzle**: en fazla 4 kişilik senkron oda; farklı ağlardan bağlantı, oda sohbeti ve bas-konuş ses.
 - **Takip ve keşif**: mobil ve masaüstünde yayın takvimi, yeni bölüm bildirimleri, favoriler, maraton, geçmiş, istatistikler, klipler.
-- **Komut asistanı (masaüstü)**: `Ctrl+K` ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları.
+- **Komut asistanı (masaüstü)**: `Ctrl+K` ile sohbet, gerekçeli anime önerileri, takvim/kitaplık soruları ve çok adımlı görevler; canlı işlem adımları, parlayan durum satırı ve Durdur düğmesi.
 - **Kişiselleştirme**: 10 koyu tema (animasyonlu arka planlar dahil), gömülü Sora yazı tipi, arayüz ölçeği ve klavye kısayolları.
 
 ## Dokümantasyon

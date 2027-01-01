@@ -740,29 +740,75 @@ window.assistant-window {
     background-image: none;
 }
 .assistant-card {
-    background-color: @headerbar_bg_color;
+    background-color: alpha(@headerbar_bg_color, 0.97);
+    background-image: linear-gradient(180deg, alpha(#FFFFFF, 0.045), alpha(#FFFFFF, 0.0));
     border: 1px solid alpha(#FFFFFF, 0.14);
-    border-radius: 20px;
-    box-shadow: 0 10px 28px alpha(#000000, 0.36);
-    padding: 8px;
+    border-radius: 22px;
+    box-shadow: 0 18px 48px alpha(#000000, 0.46);
+    padding: 10px;
 }
 .assistant-top {
-    padding: 2px 4px 2px 0;
+    padding: 2px 4px 2px 8px;
 }
-.assistant-close {
-    min-width: 30px;
-    min-height: 30px;
-    padding: 0;
+.assistant-badge {
+    font-size: 0.68em;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    padding: 3px 7px;
     border-radius: 999px;
-    color: alpha(currentColor, 0.55);
+    background-color: alpha(@accent_color, 0.22);
+    color: #FFFFFF;
+    border: 1px solid alpha(@accent_color, 0.35);
+}
+.assistant-heading {
+    font-size: 0.92em;
+    font-weight: 700;
+    color: alpha(currentColor, 0.84);
+}
+.assistant-head-btn,
+.assistant-stop,
+.assistant-close {
+    min-height: 28px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: alpha(currentColor, 0.64);
     background-color: transparent;
     background-image: none;
     border: none;
     box-shadow: none;
 }
+.assistant-close {
+    min-width: 30px;
+    padding: 0;
+}
+.assistant-head-btn:hover,
+.assistant-close:hover {
+    background-color: alpha(currentColor, 0.09);
+    color: currentColor;
+}
+.assistant-stop {
+    color: #ff7b72;
+    background-color: alpha(#ff7b72, 0.10);
+    font-weight: 600;
+}
+.assistant-stop:hover {
+    background-color: alpha(#ff7b72, 0.18);
+    color: #ff9b95;
+}
 .assistant-close:hover {
     background-color: alpha(currentColor, 0.10);
     color: currentColor;
+}
+.assistant-input-row {
+    margin: 2px 6px 6px 6px;
+    padding: 5px 10px;
+    border-radius: 14px;
+    background-color: alpha(currentColor, 0.045);
+    border: 1px solid alpha(currentColor, 0.075);
+}
+.assistant-input-icon {
+    color: alpha(currentColor, 0.42);
+    -gtk-icon-size: 16px;
 }
 entry.assistant-entry {
     background-color: transparent;
@@ -770,43 +816,197 @@ entry.assistant-entry {
     border: none;
     box-shadow: none;
     outline: none;
-    font-size: 1.12em;
-    padding: 12px 14px;
+    font-size: 1.03em;
+    padding: 7px 4px;
     min-height: 28px;
 }
 entry.assistant-entry:focus {
     box-shadow: none;
     outline: none;
 }
+.assistant-enter-hint {
+    font-size: 0.74em;
+    color: alpha(currentColor, 0.34);
+    background-color: alpha(currentColor, 0.055);
+    padding: 1px 6px;
+    border-radius: 6px;
+}
+scrolledwindow.assistant-scroll {
+    background-color: transparent;
+    border: none;
+}
+scrolledwindow.assistant-scroll undershoot,
+scrolledwindow.assistant-scroll overshoot {
+    background: none;
+    box-shadow: none;
+}
 .assistant-body {
-    padding: 2px 14px 12px 14px;
+    padding: 6px 10px 12px 10px;
+}
+.assistant-turn {
+    padding: 2px 0 4px 0;
+}
+.assistant-user-bubble {
+    background-color: alpha(@accent_color, 0.18);
+    border: 1px solid alpha(@accent_color, 0.28);
+    border-radius: 16px 16px 5px 16px;
+    padding: 8px 12px;
+    line-height: 1.35;
 }
 .assistant-text {
-    line-height: 1.45;
+    line-height: 1.48;
+    font-size: 1.01em;
+}
+.assistant-thinking,
+.assistant-status {
+    color: alpha(currentColor, 0.58);
+    font-size: 0.88em;
+}
+.assistant-spinner {
+    min-width: 14px;
+    min-height: 14px;
+    color: alpha(currentColor, 0.52);
 }
 .assistant-summary {
-    font-size: 1.05em;
-    margin-bottom: 4px;
+    background-color: alpha(currentColor, 0.045);
+    border-left: 3px solid @accent_color;
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 1.0em;
+    line-height: 1.4;
 }
 .assistant-error {
-    color: #e01b24;
+    color: #ff8a82;
+    background-color: alpha(#ff7b72, 0.08);
+    border: 1px solid alpha(#ff7b72, 0.16);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 0.94em;
+}
+.assistant-note,
+.assistant-stopped {
+    color: alpha(currentColor, 0.52);
+    font-size: 0.9em;
+    font-style: italic;
 }
 .assistant-choice {
     background-color: alpha(currentColor, 0.05);
     border: 1px solid alpha(currentColor, 0.12);
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     box-shadow: none;
 }
 .assistant-choice:hover {
-    background-color: alpha(@accent_color, 0.12);
-    border-color: alpha(@accent_color, 0.4);
+    background-color: alpha(@accent_color, 0.14);
+    border-color: alpha(@accent_color, 0.42);
+}
+.assistant-choice:disabled {
+    opacity: 0.45;
 }
 .assistant-actions button {
     border-radius: 10px;
     padding: 6px 14px;
 }
-.assistant-spinner {
-    min-width: 18px;
-    min-height: 18px;
+.assistant-confirm {
+    padding: 2px 0 2px 0;
+}
+.assistant-activity {
+    margin-top: 1px;
+    padding: 2px 0 2px 0;
+}
+.assistant-activity-head {
+    padding: 3px 6px;
+    border-radius: 8px;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: alpha(currentColor, 0.64);
+}
+.assistant-activity-head:hover {
+    background-color: alpha(currentColor, 0.055);
+}
+.assistant-activity-title {
+    font-size: 0.86em;
+    color: alpha(currentColor, 0.62);
+    font-weight: 600;
+}
+.assistant-chevron {
+    font-size: 0.76em;
+    color: alpha(currentColor, 0.42);
+}
+.assistant-activity-rows {
+    padding-left: 6px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    border-left: 1px solid alpha(currentColor, 0.08);
+    margin-left: 8px;
+}
+.assistant-tool-row {
+    padding: 2px 4px;
+}
+.assistant-tool-icon {
+    font-size: 0.78em;
+    color: alpha(currentColor, 0.42);
+    min-width: 14px;
+}
+.assistant-tool-icon.assistant-tool-done {
+    color: #60d394;
+}
+.assistant-tool-icon.assistant-tool-error {
+    color: #ff7b72;
+}
+.assistant-tool-label {
+    font-size: 0.86em;
+    color: alpha(currentColor, 0.66);
+}
+.assistant-shimmer {
+    animation-name: assistant-shimmer;
+    animation-duration: 1.6s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+@keyframes assistant-shimmer {
+    0%, 100% { opacity: 0.42; }
+    50% { opacity: 1.0; }
+}
+/* Öneri kartları */
+.assistant-cards {
+    margin-top: 2px;
+}
+.assistant-rec-card {
+    background-color: alpha(currentColor, 0.04);
+    border: 1px solid alpha(currentColor, 0.09);
+    border-radius: 14px;
+    padding: 9px 11px;
+}
+.assistant-rec-card:hover {
+    border-color: alpha(@accent_color, 0.32);
+    background-color: alpha(@accent_color, 0.055);
+}
+.assistant-rec-name {
+    font-weight: 700;
+    font-size: 0.98em;
+}
+.assistant-rec-meta {
+    font-size: 0.78em;
+    color: alpha(currentColor, 0.5);
+}
+.assistant-rec-reason {
+    font-size: 0.88em;
+    color: alpha(currentColor, 0.72);
+    line-height: 1.35;
+}
+.assistant-rec-btn {
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.8em;
+    color: alpha(currentColor, 0.72);
+    background-color: alpha(currentColor, 0.045);
+    border: none;
+    box-shadow: none;
+}
+.assistant-rec-btn:hover {
+    background-color: alpha(@accent_color, 0.18);
+    color: currentColor;
 }

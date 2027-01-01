@@ -2,11 +2,12 @@
 
 use crate::api::{self, Episode, Title};
 use crate::app::{App, Page};
-use crate::assistant::{self, Reply, ToolCall};
+use crate::assistant::{self, ToolCall};
 use crate::download::DownloadStatus;
 use crate::ui::assistant::Palette;
 use glib::ControlFlow;
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -118,6 +119,52 @@ fn pick_best_title(list: &[Title], query: &str) -> Option<Title> {
         .cloned()
 }
 
+struct AgentRun {
+    palette: Rc<Palette>,
+    gen: u64,
+    cancel: Arc<AtomicBool>,
+    deadline: Instant,
+    model_turns: Cell<u32>,
+    tool_count: Cell<u32>,
+}
+
+fn recommendation_cards(items: &[Value]) -> Vec<crate::ui::assistant::AssistantCard> {
+    items
+        .iter()
+        .filter_map(|item| {
+            let id = item.get("id").and_then(Value::as_u64)?;
+            let name = item.get("name").and_then(Value::as_str)?.to_string();
+            let mut meta_parts: Vec<String> = Vec::new();
+            if let Some(y) = item.get("year").and_then(Value::as_i64) {
+                meta_parts.push(y.to_string());
+            }
+            if let Some(gs) = item.get("genres").and_then(Value::as_array) {
+                let gs: Vec<&str> = gs.iter().filter_map(Value::as_str).take(2).collect();
+                if !gs.is_empty() {
+                    meta_parts.push(gs.join(", "));
+                }
+            }
+            if let Some(r) = item.get("rating").and_then(Value::as_f64) {
+                meta_parts.push(format!("★ {r:.1}"));
+            }
+            if let Some(ec) = item.get("episodes").and_then(Value::as_i64) {
+                meta_parts.push(format!("{ec} bölüm"));
+            }
+            let reasons: Vec<&str> = item
+                .get("reasons")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).take(2).collect())
+                .unwrap_or_default();
+            Some(crate::ui::assistant::AssistantCard {
+                id,
+                name,
+                meta: meta_parts.join(" · "),
+                reason: reasons.join(" · "),
+            })
+        })
+        .collect()
+}
+
 impl App {
     pub(crate) fn open_assistant_palette(&self) {
         crate::assistant::warm_connection();
@@ -128,22 +175,50 @@ impl App {
             }
         }
         let palette = Rc::new(Palette::new(&self.window));
-        let weak = self.self_weak.borrow().clone();
-        let pw = Rc::downgrade(&palette);
-        palette.connect_submit(move |cmd| {
-            if let Some(app) = weak.as_ref().and_then(|w| w.upgrade()) {
-                if let Some(p) = pw.upgrade() {
-                    app.assistant_submit(&p, cmd);
+        {
+            let weak = self.self_weak.borrow().clone();
+            let pw = Rc::downgrade(&palette);
+            palette.connect_submit(move |cmd| {
+                if let Some(app) = weak.as_ref().and_then(|w| w.upgrade()) {
+                    if let Some(p) = pw.upgrade() {
+                        app.assistant_submit(&p, cmd);
+                    }
                 }
-            }
-        });
+            });
+        }
+        {
+            let weak = self.self_weak.borrow().clone();
+            let pw = Rc::downgrade(&palette);
+            palette.connect_stop(move || {
+                if let Some(app) = weak.as_ref().and_then(|w| w.upgrade()) {
+                    if let Some(p) = pw.upgrade() {
+                        app.assistant_stop(&p);
+                    }
+                }
+            });
+        }
+        {
+            let weak = self.self_weak.borrow().clone();
+            let pw = Rc::downgrade(&palette);
+            palette.connect_new_chat(move || {
+                if let Some(app) = weak.as_ref().and_then(|w| w.upgrade()) {
+                    if let Some(p) = pw.upgrade() {
+                        app.assistant_new_chat(&p);
+                    }
+                }
+            });
+        }
         *self.assistant_palette.borrow_mut() = Some(palette.clone());
         palette.present();
         let s = self.settings.borrow();
         if !s.assistant_enabled {
-            palette.show_error("Asistan kapalı");
+            palette.begin_turn("Asistan");
+            palette.append_error("Asistan kapalı");
+            palette.finish_turn();
         } else if s.assistant_api_key.trim().is_empty() {
-            palette.show_error("API anahtarı gerekli");
+            palette.begin_turn("Asistan");
+            palette.append_error("API anahtarı gerekli");
+            palette.finish_turn();
         }
     }
 
@@ -152,17 +227,25 @@ impl App {
             .error("Komut", msg, std::time::Duration::from_secs(4));
     }
 
+    fn assistant_run_alive(&self, run: &AgentRun) -> bool {
+        self.assistant_gen.get() == run.gen && !run.cancel.load(Ordering::Relaxed)
+    }
+
     fn assistant_submit(&self, palette: &Rc<Palette>, command: String) {
         let (enabled, key) = {
             let s = self.settings.borrow();
             (s.assistant_enabled, s.assistant_api_key.clone())
         };
         if !enabled {
-            palette.show_error("Asistan kapalı");
+            palette.begin_turn(&command);
+            palette.append_error("Asistan kapalı");
+            palette.finish_turn();
             return;
         }
         if key.trim().is_empty() {
-            palette.show_error("API anahtarı gerekli");
+            palette.begin_turn(&command);
+            palette.append_error("API anahtarı gerekli");
+            palette.finish_turn();
             return;
         }
         if let Some(old) = self.assistant_cancel.borrow_mut().take() {
@@ -172,30 +255,103 @@ impl App {
         *self.assistant_cancel.borrow_mut() = Some(cancel.clone());
         let gen = self.assistant_gen.get().wrapping_add(1);
         self.assistant_gen.set(gen);
-        palette.set_loading();
+
         let context = self.assistant_context();
-        let origin_command = command.clone();
+        {
+            let mut hist = self.assistant_history.borrow_mut();
+            assistant::sanitize_history(&mut hist);
+            hist.push(assistant::user_message(&command, &context));
+            // Uzun oturumlarda geçmişi sınırla: sistem + son kullanıcı turundan itibaren.
+            if hist.len() > 60 {
+                if let Some(start) = hist
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter(|(_, m)| m["role"].as_str() == Some("user"))
+                    .map(|(i, _)| i)
+                    .rev()
+                    .take(20)
+                    .last()
+                {
+                    let mut tail: Vec<Value> = hist.split_off(start);
+                    let sys = hist
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(assistant::system_message);
+                    tail.insert(0, sys);
+                    *hist = tail;
+                }
+            }
+        }
+        palette.begin_turn(&command);
+        let run = Rc::new(AgentRun {
+            palette: palette.clone(),
+            gen,
+            cancel,
+            deadline: Instant::now() + assistant::RUN_BUDGET,
+            model_turns: Cell::new(0),
+            tool_count: Cell::new(0),
+        });
+        self.assistant_request_model(run);
+    }
+
+    fn assistant_stop(&self, palette: &Rc<Palette>) {
+        if !palette.is_running() {
+            return;
+        }
+        if let Some(c) = self.assistant_cancel.borrow_mut().take() {
+            c.store(true, Ordering::Relaxed);
+        }
+        self.assistant_gen
+            .set(self.assistant_gen.get().wrapping_add(1));
+        palette.show_stopped();
+    }
+
+    fn assistant_new_chat(&self, palette: &Rc<Palette>) {
+        if let Some(c) = self.assistant_cancel.borrow_mut().take() {
+            c.store(true, Ordering::Relaxed);
+        }
+        self.assistant_gen
+            .set(self.assistant_gen.get().wrapping_add(1));
+        {
+            let mut hist = self.assistant_history.borrow_mut();
+            hist.clear();
+            hist.push(assistant::system_message());
+        }
+        palette.clear_conversation();
+        palette.present();
+    }
+
+    fn assistant_request_model(&self, run: Rc<AgentRun>) {
+        if !self.assistant_run_alive(&run) {
+            return;
+        }
+        if Instant::now() >= run.deadline || run.model_turns.get() >= assistant::MAX_MODEL_TURNS {
+            run.palette
+                .append_error("Bu istek için işlem sınırına ulaştım.");
+            run.palette.finish_turn();
+            return;
+        }
+        let key = self.settings.borrow().assistant_api_key.clone();
+        if key.trim().is_empty() {
+            run.palette.append_error("API anahtarı gerekli");
+            run.palette.finish_turn();
+            return;
+        }
+        run.model_turns.set(run.model_turns.get() + 1);
+        run.palette.set_thinking();
+        let messages = self.assistant_history.borrow().clone();
         let started = Instant::now();
         let (tx, rx) = std::sync::mpsc::channel::<assistant::StreamEvent>();
-        let cancel_worker = cancel.clone();
+        let cancel_worker = run.cancel.clone();
         std::thread::spawn(move || {
-            assistant::request_stream(&key, &command, &context, tx, cancel_worker);
+            assistant::request_stream_messages(&key, &messages, tx, cancel_worker);
         });
         let this = self.clone_ref();
-        let pw = Rc::downgrade(palette);
-        let cancel_poll = cancel.clone();
+        let run_poll = run;
         let mut first_token = false;
         glib::timeout_add_local(Duration::from_millis(25), move || {
-            if this.assistant_gen.get() != gen {
-                cancel_poll.store(true, Ordering::Relaxed);
-                return ControlFlow::Break;
-            }
-            let Some(p) = pw.upgrade() else {
-                cancel_poll.store(true, Ordering::Relaxed);
-                return ControlFlow::Break;
-            };
-            if !p.is_open() {
-                cancel_poll.store(true, Ordering::Relaxed);
+            if !this.assistant_run_alive(&run_poll) {
                 return ControlFlow::Break;
             }
             let mut finished = false;
@@ -206,20 +362,11 @@ impl App {
                             first_token = true;
                             eprintln!("[ASSISTANT] ilk_token_ms={}", started.elapsed().as_millis());
                         }
-                        p.append_stream_delta(&delta);
+                        run_poll.palette.append_stream_delta(&delta);
                     }
                     Ok(assistant::StreamEvent::Done(reply)) => {
                         eprintln!("[ASSISTANT] toplam_ms={}", started.elapsed().as_millis());
-                        match reply {
-                            Reply::Text(text) => {
-                                if !p.has_stream_text() {
-                                    p.show_text(&text);
-                                }
-                            }
-                            Reply::Calls(calls) => {
-                                this.assistant_run_calls(&p, calls, Some(origin_command.clone()));
-                            }
-                        }
+                        this.assistant_on_reply(run_poll.clone(), reply);
                         finished = true;
                         break;
                     }
@@ -229,13 +376,19 @@ impl App {
                             started.elapsed().as_millis(),
                             e
                         );
-                        p.show_error(&e);
+                        if this.assistant_run_alive(&run_poll) {
+                            run_poll.palette.append_error(&e);
+                            run_poll.palette.finish_turn();
+                        }
                         finished = true;
                         break;
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        p.show_error("İstek başarısız");
+                        if this.assistant_run_alive(&run_poll) {
+                            run_poll.palette.append_error("İstek başarısız");
+                            run_poll.palette.finish_turn();
+                        }
                         finished = true;
                         break;
                     }
@@ -249,20 +402,136 @@ impl App {
         });
     }
 
-    fn assistant_run_calls(
-        &self,
-        palette: &Rc<Palette>,
-        calls: Vec<ToolCall>,
-        origin: Option<String>,
-    ) {
-        let Some(first) = calls.first().cloned() else {
-            palette.show_error("İşlem anlaşılamadı");
+    fn assistant_on_reply(&self, run: Rc<AgentRun>, reply: assistant::Reply) {
+        if !self.assistant_run_alive(&run) {
             return;
+        }
+        let assistant::Reply { text, calls } = reply;
+        if calls.is_empty() {
+            let streamed = run.palette.current_reply_text();
+            if streamed.is_empty() && text.trim().is_empty() {
+                run.palette.append_error("Yanıt anlaşılamadı");
+                run.palette.finish_turn();
+                return;
+            }
+            if streamed.is_empty() {
+                run.palette.append_stream_delta(&text);
+            }
+            let display = if streamed.is_empty() {
+                text.clone()
+            } else {
+                streamed
+            };
+            self.assistant_history
+                .borrow_mut()
+                .push(assistant::assistant_message(&display, &[]));
+            run.palette.finish_turn();
+            return;
+        }
+
+        let new_count = run.tool_count.get() + calls.len() as u32;
+        if new_count > assistant::MAX_TOOL_CALLS
+            || run.model_turns.get() >= assistant::MAX_MODEL_TURNS
+        {
+            run.palette
+                .append_error("Bu istek için işlem sınırına ulaştım.");
+            run.palette.finish_turn();
+            return;
+        }
+        run.tool_count.set(new_count);
+
+        let streamed = run.palette.current_reply_text();
+        if streamed.is_empty() && !text.trim().is_empty() {
+            run.palette.append_stream_delta(&text);
+        }
+        let display_text = if streamed.is_empty() {
+            text.clone()
+        } else {
+            streamed
         };
-        if first.name == "clarify" {
-            let a = &first.arguments;
-            let question = arg_str(a, "question").unwrap_or("Hangisi?").to_string();
-            let options: Vec<String> = a
+
+        // Tek adımlı sayfa/oynatma komutları: kısa yoldan çalıştır ve kapat.
+        let quick_download = calls.len() == 1
+            && calls[0].name == "download_control"
+            && calls[0].arguments.get("action").and_then(Value::as_str) != Some("status");
+        let quick = calls.len() == 1
+            && run.tool_count.get() == 1
+            && run.model_turns.get() == 1
+            && display_text.trim().is_empty()
+            && !assistant::is_destructive(&calls[0])
+            && (matches!(
+                calls[0].name.as_str(),
+                "open_page" | "play_episode" | "player_control"
+            ) || quick_download);
+        if quick {
+            let call = calls[0].clone();
+            self.assistant_history
+                .borrow_mut()
+                .push(assistant::assistant_message("", &calls));
+            run.palette.begin_activity();
+            run.palette
+                .tool_started(&call.id, &assistant::summarize_call(&call));
+            let this = self.clone_ref();
+            let run_c = run.clone();
+            let call_c = call.clone();
+            self.assistant_dispatch_tool(run.clone(), call.clone(), move |res| {
+                if !this.assistant_run_alive(&run_c) {
+                    return;
+                }
+                let ok = res.is_ok();
+                let err_msg = res.as_ref().err().cloned();
+                let data_val = match res {
+                    Ok(v) => json!({"ok": true, "data": v}),
+                    Err(e) => json!({"ok": false, "error": e}),
+                };
+                this.assistant_history
+                    .borrow_mut()
+                    .push(assistant::tool_message(&call_c.id, &data_val));
+                let done_label = if ok {
+                    assistant::tool_done_text(&call_c)
+                } else {
+                    "İşlem başarısız".to_string()
+                };
+                run_c.palette.tool_finished(&call_c.id, &done_label, ok);
+                if let Some(e) = err_msg {
+                    run_c.palette.append_error(&e);
+                }
+                run_c.palette.finish_turn();
+                if ok {
+                    run_c.palette.close();
+                }
+            });
+            return;
+        }
+
+        self.assistant_history
+            .borrow_mut()
+            .push(assistant::assistant_message(&display_text, &calls));
+        run.palette.begin_activity();
+        self.assistant_execute_batch(run, calls, 0);
+    }
+
+    fn assistant_execute_batch(&self, run: Rc<AgentRun>, calls: Vec<ToolCall>, index: usize) {
+        if !self.assistant_run_alive(&run) {
+            return;
+        }
+        if Instant::now() >= run.deadline {
+            run.palette.append_error("Yanıt gecikti");
+            run.palette.finish_turn();
+            return;
+        }
+        if index >= calls.len() {
+            run.palette.begin_model_turn();
+            self.assistant_request_model(run);
+            return;
+        }
+        let call = calls[index].clone();
+        if call.name == "clarify" {
+            let question = arg_str(&call.arguments, "question")
+                .unwrap_or("Hangisi?")
+                .to_string();
+            let options: Vec<String> = call
+                .arguments
                 .get("options")
                 .and_then(Value::as_array)
                 .map(|arr| {
@@ -277,80 +546,529 @@ impl App {
                 })
                 .unwrap_or_default();
             if options.is_empty() {
-                palette.show_error("İşlem anlaşılamadı");
+                run.palette.append_error("İşlem anlaşılamadı");
+                run.palette.finish_turn();
                 return;
             }
-            let pw = Rc::downgrade(palette);
             let this = self.clone_ref();
-            let base = origin.unwrap_or_default();
-            palette.show_options(&question, &options, move |choice| {
-                if let Some(p) = pw.upgrade() {
-                    let text = if base.trim().is_empty() {
-                        choice
-                    } else {
-                        format!("{} — seçim: {}", base, choice)
-                    };
-                    this.assistant_submit(&p, text);
-                }
-            });
+            let run_c = run.clone();
+            let calls_c = calls.clone();
+            let call_c = call.clone();
+            run.palette
+                .show_options(&question, &options, move |choice| {
+                    if !this.assistant_run_alive(&run_c) {
+                        return;
+                    }
+                    {
+                        let mut h = this.assistant_history.borrow_mut();
+                        h.push(assistant::tool_message(
+                            &call_c.id,
+                            &json!({"ok": true, "selected": choice}),
+                        ));
+                        for skipped in calls_c.iter().skip(index + 1) {
+                            h.push(assistant::tool_message(
+                                &skipped.id,
+                                &json!({"ok": false, "error": "Kullanıcı seçimi sonrası atlandı"}),
+                            ));
+                        }
+                    }
+                    run_c.palette.begin_model_turn();
+                    this.assistant_request_model(run_c.clone());
+                });
             return;
         }
-        let rest = calls[1..].to_vec();
-        if assistant::is_destructive(&first) {
-            let summary = assistant::summarize_call(&first);
-            let label = match first.name.as_str() {
+        if assistant::is_destructive(&call) {
+            let summary = assistant::summarize_call(&call);
+            let label = match call.name.as_str() {
                 "delete_download" => "Sil",
                 "download_episode" => "İndir",
-                "set_setting" => "Uygula",
+                "set_setting" | "run_action" => "Uygula",
                 _ => "Onayla",
             };
-            let destructive = first.name == "delete_download";
-            let this = self.clone_ref();
-            let pw = Rc::downgrade(palette);
-            let first_c = first.clone();
-            let origin_c = origin.clone();
-            palette.show_confirm(&summary, label, destructive, move || {
-                if let Err(e) = this.assistant_execute(&first_c) {
-                    this.assistant_report(&e);
-                }
-                if let Some(p) = pw.upgrade() {
-                    if rest.is_empty() {
-                        p.close();
-                    } else {
-                        this.assistant_run_calls(&p, rest.clone(), origin_c.clone());
+            let destructive = call.name == "delete_download";
+            let this_ok = self.clone_ref();
+            let run_ok = run.clone();
+            let calls_ok = calls.clone();
+            let call_ok = call.clone();
+            let this_cancel = self.clone_ref();
+            let run_cancel = run.clone();
+            let calls_cancel = calls.clone();
+            let call_cancel = call.clone();
+            run.palette.show_confirm(
+                &summary,
+                label,
+                destructive,
+                move || {
+                    if !this_ok.assistant_run_alive(&run_ok) {
+                        return;
+                    }
+                    this_ok.assistant_start_tool_call(
+                        run_ok.clone(),
+                        calls_ok.clone(),
+                        index,
+                        call_ok.clone(),
+                    );
+                },
+                move || {
+                    if !this_cancel.assistant_run_alive(&run_cancel) {
+                        return;
+                    }
+                    {
+                        let mut h = this_cancel.assistant_history.borrow_mut();
+                        h.push(assistant::tool_message(
+                            &call_cancel.id,
+                            &json!({"ok": false, "error": "Kullanıcı vazgeçti"}),
+                        ));
+                        for skipped in calls_cancel.iter().skip(index + 1) {
+                            h.push(assistant::tool_message(
+                                &skipped.id,
+                                &json!({"ok": false, "error": "Kullanıcı vazgeçti"}),
+                            ));
+                        }
+                    }
+                    run_cancel.palette.append_note("Vazgeçildi.");
+                    run_cancel.palette.finish_turn();
+                },
+            );
+            return;
+        }
+        self.assistant_start_tool_call(run, calls, index, call);
+    }
+
+    fn assistant_start_tool_call(
+        &self,
+        run: Rc<AgentRun>,
+        calls: Vec<ToolCall>,
+        index: usize,
+        call: ToolCall,
+    ) {
+        if !self.assistant_run_alive(&run) {
+            return;
+        }
+        let call_name = call.name.clone();
+        run.palette
+            .tool_started(&call.id, &assistant::summarize_call(&call));
+        let this_done = self.clone_ref();
+        let run_done = run.clone();
+        let calls_done = calls.clone();
+        let call_done = call.clone();
+        self.assistant_dispatch_tool(run.clone(), call.clone(), move |res| {
+            if !this_done.assistant_run_alive(&run_done) {
+                return;
+            }
+            let ok = res.is_ok();
+            let err_msg = res.as_ref().err().cloned();
+            let data_val = match res {
+                Ok(v) => json!({"ok": true, "data": v}),
+                Err(e) => json!({"ok": false, "error": e}),
+            };
+            if call_name == "recommend" && ok {
+                if let Some(items) = data_val
+                    .get("data")
+                    .and_then(|d| d.get("results"))
+                    .and_then(Value::as_array)
+                {
+                    let cards = recommendation_cards(items);
+                    if !cards.is_empty() {
+                        let by_id: Rc<std::collections::HashMap<u64, String>> =
+                            Rc::new(cards.iter().map(|c| (c.id, c.name.clone())).collect());
+                        let this_cards = this_done.clone_ref();
+                        let run_cards = run_done.clone();
+                        run_done.palette.show_cards(&cards, move |id, action| {
+                            let Some(name) = by_id.get(&id).cloned() else {
+                                return;
+                            };
+                            if !this_cards.assistant_run_alive(&run_cards) {
+                                return;
+                            }
+                            let call = if action == "favorite" {
+                                ToolCall {
+                                    id: format!("card_{id}_fav"),
+                                    name: "favorite".into(),
+                                    arguments: json!({"action": "add", "title": name}),
+                                }
+                            } else {
+                                ToolCall {
+                                    id: format!("card_{id}_details"),
+                                    name: "play_episode".into(),
+                                    arguments: json!({"title": name}),
+                                }
+                            };
+                            if let Err(e) = this_cards.assistant_execute_existing(&call) {
+                                this_cards.assistant_report(&e);
+                            }
+                        });
                     }
                 }
-            });
-            return;
-        }
-        if let Err(e) = self.assistant_execute(&first) {
-            palette.show_error(&e);
-            return;
-        }
-        if rest.is_empty() {
-            palette.close();
-        } else {
-            self.assistant_run_calls(palette, rest, origin);
+            }
+            this_done
+                .assistant_history
+                .borrow_mut()
+                .push(assistant::tool_message(&call_done.id, &data_val));
+            let done_label = if ok {
+                assistant::tool_done_text(&call_done)
+            } else {
+                "İşlem başarısız".to_string()
+            };
+            run_done
+                .palette
+                .tool_finished(&call_done.id, &done_label, ok);
+            if let Some(e) = err_msg {
+                eprintln!("[ASSISTANT] araç {}: {}", call_done.name, e);
+            }
+            this_done.assistant_execute_batch(run_done, calls_done, index + 1);
+        });
+    }
+
+    fn assistant_dispatch_tool(
+        &self,
+        run: Rc<AgentRun>,
+        call: ToolCall,
+        done: impl FnOnce(Result<Value, String>) + 'static,
+    ) {
+        match call.name.as_str() {
+            "search_titles" | "get_title" | "recommend" | "calendar" | "continue_watching"
+            | "library_info" | "app_help" | "find_action" => {
+                let client = self.client.clone();
+                let snapshot = self.assistant_read_snapshot();
+                let name = call.name.clone();
+                let args = call.arguments.clone();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let res =
+                        crate::assistant_read::execute_read_tool(&name, &args, &client, &snapshot);
+                    let _ = tx.send(res);
+                });
+                let this = self.clone_ref();
+                let run_c = run;
+                let mut done = Some(done);
+                glib::timeout_add_local(Duration::from_millis(30), move || {
+                    if !this.assistant_run_alive(&run_c) {
+                        return ControlFlow::Break;
+                    }
+                    match rx.try_recv() {
+                        Ok(res) => {
+                            if let Some(d) = done.take() {
+                                d(res);
+                            }
+                            ControlFlow::Break
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            if let Some(d) = done.take() {
+                                d(Err("İşlem başarısız".to_string()));
+                            }
+                            ControlFlow::Break
+                        }
+                    }
+                });
+            }
+            "download_control" => {
+                let action = arg_str(&call.arguments, "action").unwrap_or("");
+                let res = match action {
+                    "status" => Ok(self.assistant_download_status()),
+                    _ => match self.assistant_download_control(&call) {
+                        Ok(()) => Ok(json!({"action": action, "done": true})),
+                        Err(e) => Err(e),
+                    },
+                };
+                done(res);
+            }
+            "run_action" => {
+                let action = arg_str(&call.arguments, "action").unwrap_or("").to_string();
+                let params = call
+                    .arguments
+                    .get("parameters")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                let res = self.assistant_execute_action(&action, &params);
+                done(res);
+            }
+            "clarify" => done(Err("İşlem anlaşılamadı".to_string())),
+            _ => {
+                let res = self.assistant_execute_existing(&call);
+                done(res);
+            }
         }
     }
 
-    fn assistant_execute(&self, call: &ToolCall) -> Result<(), String> {
+    fn assistant_download_status(&self) -> Value {
+        let recs = self.dl_manager.snapshot();
+        let (mut queued, mut downloading, mut paused, mut done, mut error) =
+            (0u32, 0u32, 0u32, 0u32, 0u32);
+        let mut items = Vec::new();
+        for r in &recs {
+            match r.status {
+                DownloadStatus::Queued => queued += 1,
+                DownloadStatus::Downloading => downloading += 1,
+                DownloadStatus::Paused => paused += 1,
+                DownloadStatus::Done => done += 1,
+                DownloadStatus::Error(_) => error += 1,
+            }
+            if items.len() < 10 {
+                let status = match r.status {
+                    DownloadStatus::Queued => "queued",
+                    DownloadStatus::Downloading => "downloading",
+                    DownloadStatus::Paused => "paused",
+                    DownloadStatus::Done => "done",
+                    DownloadStatus::Error(_) => "error",
+                };
+                let pct = if r.total > 0 {
+                    ((r.have as f64 / r.total as f64) * 100.0)
+                        .clamp(0.0, 100.0)
+                        .round() as u32
+                } else {
+                    0
+                };
+                items.push(json!({
+                    "title": r.title,
+                    "season": r.season,
+                    "episode": r.episode,
+                    "status": status,
+                    "progress": pct,
+                }));
+            }
+        }
+        json!({
+            "total": recs.len(),
+            "queued": queued,
+            "downloading": downloading,
+            "paused": paused,
+            "done": done,
+            "error": error,
+            "items": items,
+        })
+    }
+
+    fn assistant_execute_action(&self, action: &str, params: &Value) -> Result<Value, String> {
+        match action {
+            "theme.set" => {
+                let value = params
+                    .get("value")
+                    .cloned()
+                    .ok_or_else(|| "Tema değeri gerekli".to_string())?;
+                let call = ToolCall {
+                    id: "action_theme".into(),
+                    name: "set_setting".into(),
+                    arguments: json!({"key": "theme", "value": value}),
+                };
+                self.assistant_set_setting(&call)?;
+            }
+            "downloads.pause_all" | "downloads.resume_all" => {
+                let act = if action == "downloads.pause_all" {
+                    "pause_all"
+                } else {
+                    "resume_all"
+                };
+                let call = ToolCall {
+                    id: "action_dl".into(),
+                    name: "download_control".into(),
+                    arguments: json!({"action": act}),
+                };
+                self.assistant_download_control(&call)?;
+            }
+            "player.pause" | "player.resume" | "player.toggle" | "player.next"
+            | "player.previous" | "player.fullscreen" | "player.mute_toggle" => {
+                let act = match action {
+                    "player.pause" => "pause",
+                    "player.resume" => "resume",
+                    "player.toggle" => "toggle",
+                    "player.next" => "next",
+                    "player.previous" => "previous",
+                    "player.fullscreen" => "toggle_fullscreen",
+                    _ => "toggle_mute",
+                };
+                let call = ToolCall {
+                    id: "action_player".into(),
+                    name: "player_control".into(),
+                    arguments: json!({"action": act}),
+                };
+                self.assistant_player_control(&call)?;
+            }
+            _ if action.starts_with("page.") => {
+                let page = match action.trim_start_matches("page.") {
+                    "home" => "home",
+                    "discover" => "discover",
+                    "calendar" => "calendar",
+                    "favorites" => "favorites",
+                    "marathon" => "marathon",
+                    "history" => "history",
+                    "stats" => "stats",
+                    "downloads" => "downloads",
+                    "settings" => "settings",
+                    "news" => "news",
+                    "search" => "search",
+                    _ => return Err("Sayfa bulunamadı".to_string()),
+                };
+                self.assistant_open_page(page)?;
+            }
+            _ => return Err("Bu işlem şu an yapılamıyor".to_string()),
+        }
+        Ok(json!({"action": action, "done": true}))
+    }
+
+    fn assistant_execute_existing(&self, call: &ToolCall) -> Result<Value, String> {
         match call.name.as_str() {
-            "play_episode" => self.assistant_play(call),
-            "player_control" => self.assistant_player_control(call),
-            "search" => self.assistant_search(call),
+            "play_episode" => self.assistant_play(call).map(|_| json!({"started": true})),
+            "player_control" => self
+                .assistant_player_control(call)
+                .map(|_| json!({"done": true})),
+            "search" => self
+                .assistant_search(call)
+                .map(|_| json!({"started": true})),
             "open_page" => {
                 let page = arg_str(&call.arguments, "page").unwrap_or("");
-                self.assistant_open_page(page)
+                self.assistant_open_page(page)?;
+                Ok(json!({"page": page}))
             }
-            "follow" => self.assistant_follow(call),
-            "favorite" => self.assistant_favorite(call),
-            "download_episode" => self.assistant_download(call),
-            "download_control" => self.assistant_download_control(call),
-            "delete_download" => self.assistant_delete_download(call),
-            "set_setting" => self.assistant_set_setting(call),
+            "follow" => self.assistant_follow(call).map(|_| json!({"done": true})),
+            "favorite" => self.assistant_favorite(call).map(|_| json!({"done": true})),
+            "download_episode" => self
+                .assistant_download(call)
+                .map(|_| json!({"started": true})),
+            "download_control" => self
+                .assistant_download_control(call)
+                .map(|_| json!({"done": true})),
+            "delete_download" => self
+                .assistant_delete_download(call)
+                .map(|_| json!({"done": true})),
+            "set_setting" => self
+                .assistant_set_setting(call)
+                .map(|_| json!({"done": true})),
             _ => Err("İşlem anlaşılamadı".to_string()),
         }
+    }
+
+    fn assistant_read_snapshot(&self) -> Value {
+        use std::collections::HashSet;
+        let st = self.client.load_state();
+        let follows = crate::follow_store::load_follows();
+        let watched_ids: Vec<String> = st.watched.keys().cloned().collect();
+        let watched_episodes: u64 = st.watched.values().map(|v| v.len() as u64).sum();
+        let saved = st
+            .saved
+            .iter()
+            .filter_map(|t| serde_json::to_value(t).ok())
+            .collect::<Vec<_>>();
+        let history = st
+            .history
+            .iter()
+            .take(20)
+            .map(|h| json!({"title": h.title, "episode": h.episode, "ts": h.ts}))
+            .collect::<Vec<_>>();
+        let marathon = st
+            .marathon
+            .iter()
+            .map(|m| {
+                json!({
+                    "title": m.title,
+                    "completed": m.completed,
+                    "added_at": m.added_at,
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut library_ids: Vec<u64> = st.saved.iter().map(|t| t.id).collect();
+        library_ids.extend(st.marathon.iter().map(|m| m.title.id));
+        library_ids.extend(follows.items.iter().map(|f| f.title_id));
+        library_ids.sort_unstable();
+        library_ids.dedup();
+        let follows_json: Vec<Value> = follows
+            .items
+            .iter()
+            .map(|f| json!({"id": f.title_id, "name": f.name}))
+            .collect();
+
+        let mut seen: HashSet<u64> = HashSet::new();
+        let mut continue_items: Vec<Value> = Vec::new();
+        for h in st.history.iter().take(12) {
+            if !seen.insert(h.title.id) {
+                continue;
+            }
+            let key = format!("{}:{}:{}", h.title.id, h.episode.season, h.episode.episode);
+            let prog = st.progress.get(&key).copied();
+            let frac = prog
+                .map(|(p, d)| {
+                    if d > 0.0 {
+                        (p / d).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                })
+                .unwrap_or(0.0);
+            let is_watched = st
+                .watched
+                .get(&h.title.id.to_string())
+                .map(|l| {
+                    l.iter()
+                        .any(|w| w.season == h.episode.season && w.episode == h.episode.episode)
+                })
+                .unwrap_or(false);
+            if is_watched && frac >= 0.92 {
+                continue;
+            }
+            continue_items.push(json!({
+                "title_id": h.title.id,
+                "name": h.title.name,
+                "type": h.title.title_type,
+                "season": h.episode.season,
+                "episode": h.episode.episode,
+                "episode_name": h.episode.name,
+                "progress": frac,
+                "watched": is_watched,
+            }));
+        }
+        for (key, (pos, dur)) in st.progress.iter() {
+            let parts: Vec<&str> = key.split(':').collect();
+            if parts.len() != 3 {
+                continue;
+            }
+            let Ok(tid) = parts[0].parse::<u64>() else {
+                continue;
+            };
+            if !seen.insert(tid) {
+                continue;
+            }
+            let title = st
+                .saved
+                .iter()
+                .find(|t| t.id == tid)
+                .or_else(|| st.marathon.iter().map(|m| &m.title).find(|t| t.id == tid));
+            let Some(title) = title else {
+                continue;
+            };
+            let Some(season) = parts[1].parse::<u64>().ok() else {
+                continue;
+            };
+            let Some(episode) = parts[2].parse::<u64>().ok() else {
+                continue;
+            };
+            let frac = if *dur > 0.0 {
+                (*pos / *dur).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            continue_items.push(json!({
+                "title_id": tid,
+                "name": title.name,
+                "type": title.title_type,
+                "season": season,
+                "episode": episode,
+                "progress": frac,
+                "watched": false,
+            }));
+        }
+
+        json!({
+            "saved": saved,
+            "history": history,
+            "marathon": marathon,
+            "follows": follows_json,
+            "watched_ids": watched_ids,
+            "watched_episodes": watched_episodes,
+            "library_ids": library_ids,
+            "continue": continue_items,
+            "theme": self.settings.borrow().theme,
+        })
     }
 
     fn assistant_current_title(&self) -> Option<Title> {
@@ -903,6 +1621,13 @@ impl App {
             "mute" => player.assistant_set_mute(true),
             "unmute" => player.assistant_set_mute(false),
             "toggle_mute" => player.assistant_toggle_mute(),
+            "speed_set" => {
+                let v = arg_f64(a, "value")
+                    .or_else(|| arg_f64(a, "seconds"))
+                    .unwrap_or(1.0)
+                    .clamp(0.5, 2.0);
+                player.set_speed(v);
+            }
             "fullscreen_on" => player.assistant_set_fullscreen(Some(true)),
             "fullscreen_off" => player.assistant_set_fullscreen(Some(false)),
             "toggle_fullscreen" => player.assistant_set_fullscreen(None),
@@ -1479,5 +2204,26 @@ mod tests {
         ];
         assert_eq!(pick_best_title(&list, "K-On!").unwrap().name, "K-On!");
         assert!(pick_best_title(&[], "K-On").is_none());
+    }
+
+    #[test]
+    fn recommendation_cards_build_meta_and_reason() {
+        let items = vec![json!({
+            "id": 42,
+            "name": "Frieren",
+            "year": 2023,
+            "genres": ["Fantastik", "Macera"],
+            "rating": 8.9,
+            "episodes": 28,
+            "reasons": ["Favorilerindeki Fantastik türüne yakın", "Katalog puanı 8.9"]
+        })];
+        let cards = recommendation_cards(&items);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].id, 42);
+        assert_eq!(cards[0].name, "Frieren");
+        assert!(cards[0].meta.contains("2023"));
+        assert!(cards[0].meta.contains("Fantastik, Macera"));
+        assert!(cards[0].meta.contains("★ 8.9"));
+        assert!(cards[0].reason.contains("Fantastik"));
     }
 }
