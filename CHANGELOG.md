@@ -3,6 +3,8 @@
 - **Mobil takvim:** Android'de artık ayrı bir Takvim sekmesi var; günlere göre yayınlanan bölümleri arar, yayın saatini görür ve bölümden detaya geçebilirsin. "Sadece kitaplığım" filtresiyle favori ve maratonundaki yapımları öne çıkarır.
 - **Takvim kısayolları:** Ana sayfadaki Takvim kartı artık Takvim sekmesini açar; geniş ekranda yan paneldeki Takvim kartına "Tümü" bağlantısı eklendi.
 
+Android APK artık kalıcı imzayla dağıtılıyor. Daha önceki APK’yı telefonunda tutuyorsan, bu sürümü kurmadan önce eski uygulamayı kaldırman gerekebilir; eşitlenmiş favoriler, geçmiş ve maraton uygulamayı yeniden kurunca geri gelir.
+
 **Android APK:** [AnimeciX-1.5.0.0027-mobile.apk](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0027/AnimeciX-1.5.0.0027-mobile.apk)
 
 # Changelog — v1.5.0.0026
