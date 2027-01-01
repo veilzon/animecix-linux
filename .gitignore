@@ -10,6 +10,7 @@ favoriler_kapak_gecmisi.md
 !docs/**/*.png
 !assets/**/*.png
 !screenshots/*.png
+!android/app/src/main/res/mipmap-*/*.png
 
 # === Build artefaktları (GitHub'a gönderilmez) ===
 *.AppImage
