@@ -28,7 +28,7 @@ AppImage, .deb/.rpm, Arch, Gentoo ve sistem gereksinimleri: [Kurulum](docs/INSTA
 - **Uygulama içi oynatıcı**: otomatik tam ekran, intro/outro atlama, şarkı kartı, kaynak ve kalite seçimi; harici oynatıcı isteğe bağlı.
 - **İndirme yöneticisi**: bölüm ve film indirme, kaldığı yerden devam, toplu indirme, çevrimdışı oynatma.
 - **Birlikte İzle**: en fazla 4 kişilik senkron oda; farklı ağlardan bağlantı, oda sohbeti ve bas-konuş ses.
-- **Takip ve keşif**: yayın takvimi ve yeni bölüm bildirimleri, favoriler, maraton, geçmiş, istatistikler, klipler.
+- **Takip ve keşif**: mobil ve masaüstünde yayın takvimi, yeni bölüm bildirimleri, favoriler, maraton, geçmiş, istatistikler, klipler.
 - **Komut asistanı (masaüstü)**: `Ctrl+K` ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları.
 - **Kişiselleştirme**: 10 koyu tema (animasyonlu arka planlar dahil), gömülü Sora yazı tipi, arayüz ölçeği ve klavye kısayolları.
 

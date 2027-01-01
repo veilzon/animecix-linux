@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0026
+Version:        1.5.0.0027
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT

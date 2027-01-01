@@ -8,6 +8,7 @@
 - **Kaynak ve kalite**: Bölümü açmadan veya indirmeden önce fansub seçebilirsin. Oynatıcıda kaynak ve kalite değiştirilebilir; bir kaynak açılmazsa sıradaki kaynak otomatik denenir.
 - **İndirme**: Bölüm veya film indirme, duraklatma ve devam ettirme, toplu indirme. İndirilen bölümler çevrimdışı açılır; açarken yerel dosya mı internet mi kullanılacağı sorulur.
 - **Keşif**: Ana sayfada öne çıkanlar ve devam rafı, tür ve sıralamaya göre keşfetme, takvim, haberler ve arama.
+- **Mobil takvim**: Android'de ayrı Takvim sekmesi; günlere göre yayınlanan bölümler, arama, yayın saati ve "Sadece kitaplığım" filtresi.
 - **Klipler**: Topluluğun paylaştığı dikey klipler ana sayfada listelenir; spoiler içerenler bulanık görünür.
 - **Takip**: Favoriler, sıralanabilir izleme maratonu, geçmiş, kaldığın yerden devam ve izleme istatistikleri.
 - **Birlikte İzle**: En fazla 4 kişiyle aynı bölümü senkron izleme; oda sohbeti ve bas-konuş ses.
@@ -34,6 +35,16 @@
   - `bu şarkı ne?`, `kısa komedi bir şey öner`
 - **Davranış:** Metin yanıtları yazarken kelime kelime görünür. Silme, toplu indirme ve ayar değişiklikleri önce onay ister. `Esc`, dışarı tıklama veya sağ üstteki `×` paleti kapatır; `↑`/`↓` komut geçmişini gezinir.
 - **Not:** OpenCode Go hesabı ve anahtarı gerekir; kullanım OpenCode Go kotasından düşer.
+
+## Mobil Takvim
+
+Android'de alt menüdeki **Takvim** sekmesi yayın takvimini açar. Ana sayfadaki Takvim kartı da bu sekmeye gider.
+
+- Üstteki gün şeridinden gün seç; bugün ve yaklaşan günler öne çıkar.
+- "Takvimde ara…" kutusuyla seri, bölüm adı veya `S01E07` biçiminde arayabilirsin.
+- "Sadece kitaplığım" filtresi favori ve maratonundaki yapımları gösterir.
+- Bir bölüme dokununca detay sayfası açılır; "Yenile" takvimi yeniden yükler.
+- Geniş ekranda yan paneldeki Takvim kartındaki "Tümü" de bu sekmeye götürür.
 
 ## Yayın Takibi
 

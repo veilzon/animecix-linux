@@ -16,8 +16,8 @@ android {
     applicationId = "com.veilzon.animecix"
     minSdk = 26
     targetSdk = 36
-    versionCode = 11
-    versionName = "1.5.0.0026-mobile"
+    versionCode = 12
+    versionName = "1.5.0.0027-mobile"
     ndk {
       abiFilters += listOf("arm64-v8a")
     }

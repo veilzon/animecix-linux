@@ -149,6 +149,7 @@ private val destinations =
         NavItem("Keşfet", "explore"),
         NavItem("Kitaplık", "collections_bookmark"),
         NavItem("İndirmeler", "download"),
+        NavItem("Takvim", "calendar_month"),
     )
 
 internal val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
@@ -279,6 +280,7 @@ fun AnimecixApp(
                             modifier = Modifier.width(300.dp),
                             onOpenTitle = openTitle,
                             onResume = { t, e -> startPlay(t, e) },
+                            onOpenCalendar = { onTabSelect(4) },
                         )
                     }
                 } else {
@@ -479,6 +481,14 @@ private fun ContentArea(
                         onThemeChange = onThemeChange,
                         onPlayLocal = onPlayLocal,
                         onExplore = { onTabSelect(1) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                4 ->
+                    CalendarContent(
+                        showBrand = showBrand,
+                        themeMode = themeMode,
+                        onThemeChange = onThemeChange,
+                        onOpenTitle = onOpenTitle,
                         modifier = Modifier.fillMaxSize(),
                     )
                 else ->
@@ -1595,7 +1605,7 @@ private fun BentoGrid(onTabSelect: (Int) -> Unit) {
                 meta = "Yayın takvimi",
                 icon = "calendar_month",
                 emphasized = true,
-                onClick = {},
+                onClick = { onTabSelect(4) },
                 modifier = Modifier.weight(1f),
             )
             BentoShortcut(
@@ -1905,6 +1915,7 @@ private fun SidePane(
     modifier: Modifier = Modifier,
     onOpenTitle: (Title) -> Unit,
     onResume: (Title, Episode) -> Unit,
+    onOpenCalendar: () -> Unit = {},
 ) {
     val watchRevision = WatchStore.revision
     val stats = remember(watchRevision) { WatchStore.weekStats() }
@@ -2034,6 +2045,21 @@ private fun SidePane(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        val calendarInteraction = remember { MutableInteractionSource() }
+                        Text(
+                            text = "Tümü",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier =
+                                Modifier.pressScale(calendarInteraction)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = calendarInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = onOpenCalendar,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
                     }
                     when {
                         calendarLoading ->

@@ -51,6 +51,11 @@
     <binary>animecix</binary>
   </provides>
   <releases>
+    <release version="1.5.0.0027" date="2027-01-01">
+      <description>
+        <p>Mobil takvim: Android'de artık ayrı bir Takvim sekmesi var; günlere göre yayınlanan bölümleri arar, yayın saatini görür ve bölümden detaya geçebilirsin. "Sadece kitaplığım" filtresiyle favori ve maratonundaki yapımları öne çıkarır.</p>
+      </description>
+    </release>
     <release version="1.5.0.0026" date="2027-01-01">
       <description>
         <p>Komut asistanı (masaüstü): Ctrl+K ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları; yanıtlar kelime kelime akar. Android'de çok bağlantılı indirme ve oynatıcı iyileştirmeleri.</p>

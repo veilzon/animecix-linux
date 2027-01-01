@@ -6,6 +6,10 @@
 
 mod settings;
 
+#[path = "../../../src/calendar_feed.rs"]
+#[allow(dead_code)]
+mod calendar_feed;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -1704,12 +1708,19 @@ fn skip_plan(
     Err(last_err.unwrap_or_else(|| "Atlanacak zaman bulunamadı".to_string()))
 }
 
-fn calendar() -> Result<Value, String> {
-    let d = cached_json(
+fn calendar_with_fresh(fresh: bool) -> Result<Value, String> {
+    if fresh {
+        if let Ok(mut map) = cache().lock() {
+            map.remove("calendar");
+        }
+    }
+    let raw = cached_json(
         "calendar",
         Duration::from_secs(3600),
         &format!("{BASE}/secure/calendar"),
     )?;
+    let mut d = raw;
+    calendar_feed::dedup_calendar_json(&mut d);
     let mut days = Vec::new();
     if let Some(arr) = d["data"].as_array() {
         for day in arr {
@@ -1732,12 +1743,26 @@ fn calendar() -> Result<Value, String> {
                         e["description"].as_str().unwrap_or(""),
                         ep,
                     );
+                    let aliases = e
+                        .get("aliases")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    let alt_title_ids = e
+                        .get("alt_title_ids")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
                     eps.push(json!({
                         "title": tv,
                         "season": season,
                         "episode": ep,
                         "name": name,
                         "airDate": e["release_date"].as_str().unwrap_or(""),
+                        "description": e["description"].as_str().unwrap_or(""),
+                        "poster": e["poster"].as_str().unwrap_or(""),
+                        "aliases": aliases,
+                        "altTitleIds": alt_title_ids,
                     }));
                 }
             }
@@ -1745,6 +1770,10 @@ fn calendar() -> Result<Value, String> {
         }
     }
     Ok(json!({ "days": days }))
+}
+
+fn calendar() -> Result<Value, String> {
+    calendar_with_fresh(false)
 }
 
 // ---------------------------------------------------------------------------
@@ -2024,6 +2053,15 @@ pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_calendarJson(
     _class: JClass,
 ) -> jstring {
     let out = guarded(calendar);
+    jni_new_string(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_calendarFreshJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let out = guarded(|| calendar_with_fresh(true));
     jni_new_string(&mut env, out)
 }
 

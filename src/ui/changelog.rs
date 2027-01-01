@@ -17,7 +17,7 @@ pub struct ChangelogImage {
 }
 
 pub const PREVIEW_VERSION: &str = "1.4.0";
-pub const ANDROID_RELEASE_VERSION: &str = "1.5.0.0026";
+pub const ANDROID_RELEASE_VERSION: &str = "1.5.0.0027";
 
 const ANDROID_IMAGES: &[ChangelogImage] = &[
     ChangelogImage {
@@ -472,7 +472,7 @@ mod tests {
             assert!(len > 10_000, "{} çok küçük: {len}", path.display());
         }
         let url = apk_url(ANDROID_RELEASE_VERSION).expect("APK bağlantısı yok");
-        assert!(url.ends_with("/v1.5.0.0026/AnimeciX-1.5.0.0026-mobile.apk"));
+        assert!(url.ends_with("/v1.5.0.0027/AnimeciX-1.5.0.0027-mobile.apk"));
         assert!(images_for("1.5.0.0022").is_empty());
         assert!(apk_url("1.5.0.0022").is_none());
     }

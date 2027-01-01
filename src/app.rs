@@ -6220,6 +6220,15 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0027" {
+        return Some((
+            "Yenilikler (v1.5.0.0027)",
+            vec![
+                "Mobil takvim: Android'de artık ayrı bir Takvim sekmesi var; günlere göre yayınlanan bölümleri arar, yayın saatini görür ve bölümden detaya geçebilirsin. 'Sadece kitaplığım' filtresiyle favori ve maratonundaki yapımları öne çıkarır.",
+                "Takvim kısayolları: Ana sayfadaki Takvim kartı artık Takvim sekmesini açar; geniş ekranda yan paneldeki Takvim kartına 'Tümü' bağlantısı eklendi.",
+            ],
+        ));
+    }
     if v == "1.5.0.0026" {
         return Some((
             "Yenilikler (v1.5.0.0026)",

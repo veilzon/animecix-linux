@@ -1,3 +1,10 @@
+# Changelog — v1.5.0.0027
+
+- **Mobil takvim:** Android'de artık ayrı bir Takvim sekmesi var; günlere göre yayınlanan bölümleri arar, yayın saatini görür ve bölümden detaya geçebilirsin. "Sadece kitaplığım" filtresiyle favori ve maratonundaki yapımları öne çıkarır.
+- **Takvim kısayolları:** Ana sayfadaki Takvim kartı artık Takvim sekmesini açar; geniş ekranda yan paneldeki Takvim kartına "Tümü" bağlantısı eklendi.
+
+**Android APK:** [AnimeciX-1.5.0.0027-mobile.apk](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0027/AnimeciX-1.5.0.0027-mobile.apk)
+
 # Changelog — v1.5.0.0026
 
 - **Komut asistanı (masaüstü):** Ctrl+K ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları; yanıtlar kelime kelime akar, silme/toplu indirme/ayar değişiklikleri onay ister. Ayarlar > AI Asistanı bölümünden OpenCode Go anahtarı girilir.

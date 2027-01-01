@@ -48,6 +48,7 @@ object NativeCore {
         isMovie: Boolean,
     ): String
     external fun calendarJson(): String
+    external fun calendarFreshJson(): String
     external fun discoverJson(page: Int): String
     external fun settingsSchemaJson(): String
     external fun settingsDefaultsJson(): String
@@ -167,6 +168,10 @@ data class CalendarEntry(
     val episode: Int,
     val name: String,
     val airDate: String,
+    val description: String = "",
+    val poster: String? = null,
+    val aliases: List<String> = emptyList(),
+    val altTitleIds: List<Long> = emptyList(),
 )
 
 data class CalendarDay(
@@ -470,9 +475,9 @@ object CatalogRepository {
             }
         }
 
-    suspend fun calendar(): Result<List<CalendarDay>> =
+    suspend fun calendar(fresh: Boolean = false): Result<List<CalendarDay>> =
         withContext(Dispatchers.IO) {
-            fromCore({ NativeCore.calendarJson() }) { data ->
+            fromCore({ if (fresh) NativeCore.calendarFreshJson() else NativeCore.calendarJson() }) { data ->
                 val arr = data.optJSONArray("days") ?: JSONArray()
                 val days = ArrayList<CalendarDay>(arr.length())
                 for (i in 0 until arr.length()) {
@@ -485,6 +490,22 @@ object CatalogRepository {
                         val tObj = e.optJSONObject("title") ?: continue
                         val title = runCatching { parseTitle(tObj) }.getOrNull() ?: continue
                         if (title.id == 0L || title.name.isBlank()) continue
+                        val aliasesArr = e.optJSONArray("aliases")
+                        val aliases = ArrayList<String>(aliasesArr?.length() ?: 0)
+                        if (aliasesArr != null) {
+                            for (k in 0 until aliasesArr.length()) {
+                                val a = aliasesArr.optString(k, "").trim()
+                                if (a.isNotEmpty()) aliases.add(a)
+                            }
+                        }
+                        val altArr = e.optJSONArray("altTitleIds")
+                        val altIds = ArrayList<Long>(altArr?.length() ?: 0)
+                        if (altArr != null) {
+                            for (k in 0 until altArr.length()) {
+                                val id = altArr.optLong(k, 0L)
+                                if (id > 0L) altIds.add(id)
+                            }
+                        }
                         entries.add(
                             CalendarEntry(
                                 title = title,
@@ -492,6 +513,10 @@ object CatalogRepository {
                                 episode = e.optInt("episode", 0),
                                 name = e.optString("name", ""),
                                 airDate = e.optString("airDate", ""),
+                                description = e.optString("description", ""),
+                                poster = optStringOrNull(e, "poster"),
+                                aliases = aliases,
+                                altTitleIds = altIds,
                             )
                         )
                     }
