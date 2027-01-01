@@ -68,6 +68,10 @@ Sürüm hazırlığı:
 
    `.github/workflows/package.yml` yayınlanan release’e deb/rpm paketlerini ekler.
 
+Android APK’sı `v*` tag push’unda `.github/workflows/android.yml` ile CI’da
+imzalanıp taslak release’e eklenir; imza anahtarı GitHub Actions secret’larından
+gelir. Elle test için workflow `workflow_dispatch` ile de çalıştırılabilir.
+
 ### Ortam değişkenleri
 
 Geliştirme, test ve hata ayıklama için kullanılabilecek değişkenler:

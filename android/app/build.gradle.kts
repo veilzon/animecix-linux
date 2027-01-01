@@ -3,6 +3,17 @@ plugins {
   alias(libs.plugins.kotlin.compose)
 }
 
+val releaseKeystorePath = System.getenv("ANIMECIX_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("ANIMECIX_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANIMECIX_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANIMECIX_KEY_PASSWORD")
+val hasReleaseKeystore =
+  !releaseKeystorePath.isNullOrBlank() &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseKeystorePath).isFile
+
 android {
   namespace = "com.veilzon.animecix"
   compileSdk {
@@ -23,10 +34,21 @@ android {
     }
   }
 
+  signingConfigs {
+    if (hasReleaseKeystore) {
+      create("release") {
+        storeFile = file(releaseKeystorePath!!)
+        storePassword = releaseKeystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = false
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
     }
   }
 
