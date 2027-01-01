@@ -997,6 +997,14 @@ pub struct Settings {
     pub quick_search_shortcut: String,
     #[serde(default = "default_search_shortcut")]
     pub search_shortcut: String,
+    /// Desktop AI komut asistanı açık mı? (Anahtar boşsa çalışmaz.)
+    #[serde(default = "default_true")]
+    pub assistant_enabled: bool,
+    /// OpenCode Go API anahtarı; boşsa asistan kullanılamaz. Loglanmaz.
+    #[serde(default)]
+    pub assistant_api_key: String,
+    #[serde(default = "default_assistant_shortcut")]
+    pub assistant_shortcut: String,
     #[serde(default = "default_true")]
     pub auto_fullscreen: bool,
     /// Video varsayılan olarak uygulama içinde mi oynatılsın?
@@ -1130,6 +1138,9 @@ fn default_shortcut() -> String {
 }
 fn default_search_shortcut() -> String {
     "Ctrl+S".into()
+}
+fn default_assistant_shortcut() -> String {
+    "Ctrl+K".into()
 }
 fn default_true() -> bool {
     true
@@ -1582,6 +1593,9 @@ impl Default for Settings {
             quick_search_enabled: default_quick_search(),
             quick_search_shortcut: default_shortcut(),
             search_shortcut: default_search_shortcut(),
+            assistant_enabled: true,
+            assistant_api_key: String::new(),
+            assistant_shortcut: default_assistant_shortcut(),
             auto_fullscreen: default_true(),
             embedded_player: true,
             embedded_skip_button: true,
@@ -5648,6 +5662,22 @@ mod tests {
             "eski ayar dosyasında ipucu görülmemiş sayılır"
         );
         assert!(!Settings::default().seen_remove_hint);
+    }
+
+    #[test]
+    fn settings_assistant_defaults_and_roundtrip() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.assistant_enabled);
+        assert!(old.assistant_api_key.is_empty());
+        assert_eq!(old.assistant_shortcut, "Ctrl+K");
+        let mut s = Settings::default();
+        s.assistant_enabled = false;
+        s.assistant_api_key = "sk-test".into();
+        s.assistant_shortcut = "F4".into();
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(!back.assistant_enabled);
+        assert_eq!(back.assistant_api_key, "sk-test");
+        assert_eq!(back.assistant_shortcut, "F4");
     }
 
     // NOT: eksik #[test] özniteliği yakalandı (ölü-kod kapısı).

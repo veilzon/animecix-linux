@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod aria;
+mod assistant;
 mod auth;
 mod calendar_feed;
 mod covers;

@@ -1,7 +1,14 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.veilzon.animecix
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,12 +29,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -71,12 +82,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.veilzon.animecix.core.CatalogRepository
+import com.veilzon.animecix.core.CatalogSourceGroup
 import com.veilzon.animecix.core.DownloadItem
 import com.veilzon.animecix.core.DownloadManager
 import com.veilzon.animecix.core.DownloadStatus
 import com.veilzon.animecix.core.EpisodeThumbCache
 import com.veilzon.animecix.core.Episode
 import com.veilzon.animecix.core.LibraryStore
+import com.veilzon.animecix.core.ResolvedVideo
 import com.veilzon.animecix.core.SettingsStore
 import com.veilzon.animecix.core.WatchEntry
 import com.veilzon.animecix.core.WatchStore
@@ -604,11 +617,34 @@ private fun DiscoverPosterCell(
 // Başlık detayı + bölüm listesi
 // ---------------------------------------------------------------------------
 
+private enum class SourcePickerMode {
+    Play,
+    Download,
+}
+
+private data class SourcePickerRequest(
+    val episode: Episode,
+    val mode: SourcePickerMode,
+)
+
+private fun mirrorLikelySupported(url: String): Boolean {
+    val lower = url.lowercase()
+    val path = lower.substringBefore('?')
+    return lower.contains("tau-video.xyz/embed/") ||
+        lower.contains("sibnet.ru") ||
+        lower.contains("streamtape.com") ||
+        lower.contains("veilzonsubs") ||
+        path.endsWith(".mp4") ||
+        path.endsWith(".m3u8") ||
+        path.endsWith(".mkv") ||
+        path.endsWith(".webm")
+}
+
 @Composable
 internal fun DetailScreen(
     title: Title,
     onBack: () -> Unit,
-    onPlay: (Episode) -> Unit,
+    onPlay: (Episode, ResolvedVideo?, Boolean) -> Unit,
 ) {
     var episodes by remember(title.id) { mutableStateOf<List<Episode>>(emptyList()) }
     var loading by remember(title.id) { mutableStateOf(true) }
@@ -622,7 +658,14 @@ internal fun DetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloadRevision = DownloadManager.revision
-    var resolvingDownloads by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pickerRequest by remember(title.id) { mutableStateOf<SourcePickerRequest?>(null) }
+    var pickerSources by remember(title.id) {
+        mutableStateOf<List<CatalogSourceGroup>>(emptyList())
+    }
+    var pickerLoading by remember(title.id) { mutableStateOf(false) }
+    var pickerError by remember(title.id) { mutableStateOf<String?>(null) }
+    var pickerReload by remember(title.id) { mutableIntStateOf(0) }
+    var pickerResolvingKey by remember(title.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(title.id, reloadKey) {
         loading = true
@@ -636,6 +679,63 @@ internal fun DetailScreen(
                 error = "Bölüm listesi yüklenemedi"
                 loading = false
             }
+    }
+
+    LaunchedEffect(pickerRequest, pickerReload) {
+        val req = pickerRequest ?: return@LaunchedEffect
+        pickerLoading = true
+        pickerError = null
+        pickerSources = emptyList()
+        CatalogRepository.sources(title, req.episode)
+            .onSuccess {
+                pickerSources = it
+                pickerLoading = false
+            }
+            .onFailure {
+                pickerError = "Kaynaklar yüklenemedi"
+                pickerLoading = false
+            }
+    }
+
+    val chooseSourceGroup: (CatalogSourceGroup) -> Unit = { group ->
+        val req = pickerRequest
+        if (req != null && pickerResolvingKey == null) {
+            val key = "${group.templateId}:${group.name}"
+            pickerResolvingKey = key
+            scope.launch {
+                val quality =
+                    if (req.mode == SourcePickerMode.Download) {
+                        SettingsStore.getString("download_quality", "best")
+                    } else {
+                        "best"
+                    }
+                val ordered =
+                    group.mirrors.sortedByDescending {
+                        if (mirrorLikelySupported(it.url)) 1 else 0
+                    }
+                var resolved: ResolvedVideo? = null
+                for (mirror in ordered) {
+                    val video = CatalogRepository.resolveEmbed(mirror.url, quality).getOrNull()
+                    if (video != null) {
+                        resolved = video
+                        break
+                    }
+                }
+                pickerResolvingKey = null
+                if (pickerRequest != req) return@launch
+                val video = resolved
+                if (video == null) {
+                    Toast.makeText(context, "Bu kaynak açılamadı", Toast.LENGTH_SHORT).show()
+                } else {
+                    pickerRequest = null
+                    if (req.mode == SourcePickerMode.Play) {
+                        onPlay(req.episode, video, false)
+                    } else {
+                        DownloadManager.enqueue(context, title, req.episode, video)
+                    }
+                }
+            }
+        }
     }
 
     val seasons = remember(episodes) { episodes.map { it.season }.distinct().sorted() }
@@ -824,7 +924,6 @@ internal fun DetailScreen(
                 else -> {
                     seasonEpisodes.forEach { ep ->
                         item(key = "ep-${ep.season}-${ep.episode}") {
-                            val downloadKey = "s${ep.season}e${ep.episode}"
                             val download =
                                 remember(downloadRevision, title.id, ep.season, ep.episode) {
                                     DownloadManager.itemForEpisode(
@@ -843,7 +942,6 @@ internal fun DetailScreen(
                                 isMovie = title.isMovie,
                                 progress = watchEntry,
                                 download = download,
-                                resolvingDownload = downloadKey in resolvingDownloads,
                                 onToggleWatched = {
                                     WatchStore.setEpisodeWatched(
                                         title,
@@ -866,45 +964,365 @@ internal fun DetailScreen(
                                         DownloadStatus.Failed ->
                                             DownloadManager.resume(context, current.id)
                                         null -> {
-                                            if (downloadKey !in resolvingDownloads) {
-                                                resolvingDownloads =
-                                                    resolvingDownloads + downloadKey
-                                                scope.launch {
-                                                    val resolved =
-                                                        CatalogRepository.resolveVideo(
-                                                                title,
-                                                                ep,
-                                                                SettingsStore.getString(
-                                                                    "download_quality",
-                                                                    "best",
-                                                                ),
-                                                            )
-                                                            .getOrNull()
-                                                    if (resolved != null) {
-                                                        DownloadManager.enqueue(
-                                                            context,
-                                                            title,
-                                                            ep,
-                                                            resolved,
-                                                        )
-                                                    } else {
-                                                        Toast.makeText(
-                                                                context,
-                                                                "İndirilemedi",
-                                                                Toast.LENGTH_SHORT,
-                                                            )
-                                                            .show()
-                                                    }
-                                                    resolvingDownloads =
-                                                        resolvingDownloads - downloadKey
-                                                }
-                                            }
+                                            pickerResolvingKey = null
+                                            pickerRequest =
+                                                SourcePickerRequest(ep, SourcePickerMode.Download)
                                         }
                                     }
                                 },
-                                onClick = { onPlay(ep) },
+                                onClick = {
+                                    pickerResolvingKey = null
+                                    pickerRequest = SourcePickerRequest(ep, SourcePickerMode.Play)
+                                },
                             )
                         }
+                    }
+                }
+            }
+        }
+        val activeReq = pickerRequest
+        if (activeReq != null) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    pickerRequest = null
+                    pickerResolvingKey = null
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                val downloadedFile =
+                    if (activeReq.mode == SourcePickerMode.Play) {
+                        DownloadManager.completedFileFor(
+                                context,
+                                title.id,
+                                activeReq.episode.season,
+                                activeReq.episode.episode,
+                            )
+                            ?.absolutePath
+                    } else {
+                        null
+                    }
+                SourcePickerSheetContent(
+                    episode = activeReq.episode,
+                    mode = activeReq.mode,
+                    loading = pickerLoading,
+                    error = pickerError,
+                    sources = pickerSources,
+                    resolvingKey = pickerResolvingKey,
+                    downloaded = downloadedFile != null,
+                    onRetry = { pickerReload++ },
+                    onSelect = chooseSourceGroup,
+                    onPlayDownloaded = {
+                        pickerRequest = null
+                        onPlay(activeReq.episode, null, true)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourcePickerSheetContent(
+    episode: Episode,
+    mode: SourcePickerMode,
+    loading: Boolean,
+    error: String?,
+    sources: List<CatalogSourceGroup>,
+    resolvingKey: String?,
+    downloaded: Boolean,
+    onRetry: () -> Unit,
+    onSelect: (CatalogSourceGroup) -> Unit,
+    onPlayDownloaded: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                text =
+                    if (mode == SourcePickerMode.Play) "Kaynak Seç"
+                    else "İndirmek için Kaynak Seç",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            val epTitle = episode.displayTitle().ifBlank { "Bölüm ${episode.episode}" }
+            val epLabel =
+                if (epTitle == "Bölüm ${episode.episode}") epTitle
+                else "$epTitle • Bölüm ${episode.episode}"
+            Text(
+                text =
+                    "$epLabel • " +
+                        if (mode == SourcePickerMode.Play) "Açmak için bir fansub seç"
+                        else "İndirmek için bir fansub seç",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (mode == SourcePickerMode.Play && downloaded) {
+            Spacer(Modifier.height(12.dp))
+            DownloadedSourceRow(
+                onClick = onPlayDownloaded,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            loading -> SourcePickerSkeleton()
+            error != null ->
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onRetry) { Text("Tekrar dene") }
+                }
+            sources.isEmpty() ->
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Kaynak bulunamadı.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            else ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(
+                        items = sources,
+                        key = { "${it.templateId}:${it.name}" },
+                    ) { group ->
+                        val key = "${group.templateId}:${group.name}"
+                        SourcePickerRow(
+                            group = group,
+                            mode = mode,
+                            busy = resolvingKey == key,
+                            enabled = resolvingKey == null,
+                            onClick = { onSelect(group) },
+                        )
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun DownloadedSourceRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                SymbolIcon(
+                    name = "download_done",
+                    contentDescription = null,
+                    size = 20.dp,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "İndirilen dosyayı aç",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Çevrimdışı oynat • cihazda indirilmiş",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                )
+            }
+            SymbolIcon(
+                name = "play_arrow",
+                contentDescription = null,
+                size = 22.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourcePickerRow(
+    group: CatalogSourceGroup,
+    mode: SourcePickerMode,
+    busy: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
+                    SymbolIcon(
+                        name = if (mode == SourcePickerMode.Play) "play_arrow" else "download",
+                        contentDescription = null,
+                        size = 20.dp,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = group.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!group.approvedOnly) {
+                        Text(
+                            text = "eski",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                val meta =
+                    buildString {
+                        if (group.rating > 0.0) {
+                            append(String.format(java.util.Locale.US, "★ %.1f", group.rating))
+                            append(" • ")
+                        }
+                        append("${group.mirrors.size} kaynak")
+                    }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourcePickerSkeleton() {
+    val transition = rememberInfiniteTransition(label = "sourceSkeleton")
+    val alpha by
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "sourceSkeletonAlpha",
+        )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        repeat(5) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().alpha(alpha),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth(0.55f)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                    )
+                        )
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth(0.35f)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                    )
+                        )
                     }
                 }
             }
@@ -1069,7 +1487,6 @@ private fun EpisodeRow(
     isMovie: Boolean,
     progress: WatchEntry?,
     download: DownloadItem?,
-    resolvingDownload: Boolean,
     onToggleWatched: () -> Unit,
     onDownload: () -> Unit,
     onClick: () -> Unit,
@@ -1090,6 +1507,11 @@ private fun EpisodeRow(
                 null
             }
         }
+    LaunchedEffect(title.id, episode.season, episode.episode, episode.thumbnail, thumbRevision) {
+        if (episode.thumbnail.isNullOrBlank() && frameFile == null) {
+            EpisodeThumbCache.ensure(context, title, episode.season, episode.episode)
+        }
+    }
     val display = if (isMovie) episode.name else episode.displayTitle()
     val episodeText = if (isMovie) null else "Bölüm ${episode.episode}"
     val sub = if (episodeText != null && display != episodeText) episodeText else null
@@ -1116,14 +1538,22 @@ private fun EpisodeRow(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            val coverModel: Any? =
-                episode.thumbnail?.takeIf { it.isNotBlank() }
-                    ?: frameFile
+            val fallbackCover: Any? =
+                frameFile
                     ?: title.backdrop?.takeIf { it.isNotBlank() }
                     ?: title.poster
-            if (coverModel != null) {
+            if (fallbackCover != null) {
                 AsyncImage(
-                    model = coverModel,
+                    model = fallbackCover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            val episodeCover = episode.thumbnail?.takeIf { it.isNotBlank() }
+            if (episodeCover != null) {
+                AsyncImage(
+                    model = episodeCover,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -1225,7 +1655,7 @@ private fun EpisodeRow(
                                 DownloadStatus.Completed -> "İndirildi"
                                 DownloadStatus.Downloading,
                                 DownloadStatus.Queued,
-                                null -> if (resolvingDownload) "İndirme hazırlanıyor" else "İndir"
+                                null -> "İndir"
                                 DownloadStatus.Paused,
                                 DownloadStatus.Failed -> "İndirmeyi sürdür"
                             }
@@ -1233,8 +1663,7 @@ private fun EpisodeRow(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                resolvingDownload ||
-                    download?.status == DownloadStatus.Downloading ||
+                download?.status == DownloadStatus.Downloading ||
                     download?.status == DownloadStatus.Queued ->
                     CircularProgressIndicator(
                         strokeWidth = 2.dp,

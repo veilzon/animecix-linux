@@ -1,4 +1,5 @@
 pub mod animated_bg;
+pub mod assistant;
 pub mod brand_icons;
 pub mod changelog;
 pub mod components;

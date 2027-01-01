@@ -77,6 +77,7 @@ pub fn run(path: &str) {
                 socket: None,
             }),
             progress: Rc::new(std::cell::RefCell::new(HashMap::new())),
+            progress_bars: Rc::new(std::cell::RefCell::new(HashMap::new())),
             on_back: Rc::new(|| {}),
             on_play_episode: Rc::new(|_| {}),
             on_select_fansub: Rc::new(|_| {}),

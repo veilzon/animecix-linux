@@ -518,6 +518,23 @@ fn dedup_episodes(mut eps: Vec<Episode>) -> Vec<Episode> {
     out
 }
 
+fn is_placeholder_thumbnail(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    // AnimeciX'in "random" kapak adresleri görsel değil, HTML/artalan döndürür.
+    lower.contains("animecix.com/random/")
+        || lower.contains("animecix.tv/random/")
+        || lower.contains("animecix.com/backgrounds/")
+        || lower.contains("animecix.tv/backgrounds/")
+}
+
+fn clean_thumbnail(raw: Option<&str>, tmdb_size: &str) -> Option<String> {
+    let raw = raw?.trim();
+    if raw.is_empty() || is_placeholder_thumbnail(raw) {
+        return None;
+    }
+    tmdb_sized(Some(raw), tmdb_size)
+}
+
 fn fetch_season_episodes(title_id: u64, season: u64) -> Result<Vec<Episode>, String> {
     let key = format!("ep:{title_id}:{season}");
     let url = format!(
@@ -538,7 +555,7 @@ fn fetch_season_episodes(title_id: u64, season: u64) -> Result<Vec<Episode>, Str
                 season: sez as u32,
                 episode: ep as u32,
                 name: episode_display_name(raw, desc, ep),
-                thumbnail: tmdb_sized(v["thumbnail"].as_str(), "w300"),
+                thumbnail: clean_thumbnail(v["thumbnail"].as_str(), "w300"),
             });
         }
     }
@@ -899,6 +916,153 @@ fn best_video_candidate(title_id: u64, episode: u64, season: u64) -> Result<Stri
         }
     }
     Err(format!("embed bulunamadı: {final_url}"))
+}
+
+/// TauVideo'nun 20 saniyelik kare önizlemelerinden kapak için birini seçer.
+/// Ortadaki kare genellikle açılış/kapanış yazısından çok sahneyi gösterir.
+fn pick_tau_thumbnail(d: &Value) -> Option<String> {
+    let thumbs = d["thumbnails"].as_object()?;
+    if thumbs.is_empty() {
+        return None;
+    }
+    let duration = d["duration"]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(0.0);
+    let target = if duration > 0.0 { duration * 0.5 } else { 600.0 };
+    let mut best: Option<(f64, String)> = None;
+    for (key, value) in thumbs {
+        let Ok(secs) = key.trim().parse::<f64>() else {
+            continue;
+        };
+        if !secs.is_finite() || secs <= 0.0 {
+            continue;
+        }
+        let Some(url) = value
+            .as_str()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+        else {
+            continue;
+        };
+        let dist = (secs - target).abs();
+        if best.as_ref().map(|(d, _)| dist < *d).unwrap_or(true) {
+            best = Some((dist, url.to_string()));
+        }
+    }
+    best.map(|(_, url)| url)
+}
+
+const THUMB_CDN: &str = "https://cdn.mangacix.net/file/tau-video/thb";
+// 30 = 10. dakika (12 ve 24 dakikalık bölümlerin çoğunda geçerli),
+// sonrakiler kısa bölümler için yedek.
+const THUMB_INDEXES: [u32; 4] = [30, 12, 4, 0];
+
+fn cdn_thumbnail_urls(embed_id: &str) -> Vec<String> {
+    THUMB_INDEXES
+        .iter()
+        .map(|index| format!("{THUMB_CDN}/{embed_id}-{index}.jpg"))
+        .collect()
+}
+
+fn thumb_head_ok(url: &str) -> bool {
+    let Ok(client) = http() else {
+        return false;
+    };
+    let Ok(resp) = client
+        .head(url)
+        .header("Referer", format!("{BASE}/"))
+        .timeout(Duration::from_secs(6))
+        .send()
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    resp.headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.starts_with("image/"))
+        .unwrap_or(true)
+}
+
+fn tau_thumbnail_for_embed(embed: &str) -> Option<String> {
+    let (embed_id, vid) = parse_tau_embed(embed)?;
+    let mut url = format!("{TAU}/api/video/{embed_id}");
+    if !vid.is_empty() {
+        url.push_str(&format!("?vid={vid}"));
+    }
+    let resp = http()
+        .ok()?
+        .get(&url)
+        .header("Accept", "application/json")
+        .header("Referer", format!("{BASE}/"))
+        .timeout(Duration::from_secs(8))
+        .send()
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let d: Value = resp.json().ok()?;
+    pick_tau_thumbnail(&d)
+}
+
+/// Kapak adresini doğrudan TauVideo CDN'inden kurar; API kotasına takılmaz.
+fn cdn_thumbnail_for_embed(embed: &str) -> Option<String> {
+    let (embed_id, _) = parse_tau_embed(embed)?;
+    for url in cdn_thumbnail_urls(&embed_id) {
+        if thumb_head_ok(&url) {
+            return Some(url);
+        }
+    }
+    tau_thumbnail_for_embed(embed)
+}
+
+/// Bölüm kapağı olmayan kayıtlar için TauVideo kare önizlemesini bulur.
+fn episode_thumbnail(
+    title_id: u64,
+    season: u64,
+    episode: u64,
+    is_movie: bool,
+) -> Result<Value, String> {
+    let mut candidates: Vec<String> = Vec::new();
+    if is_movie {
+        if let Ok(data) = fetch_movie_videos(title_id, MOVIE_VIDEO_MAX_ITEMS) {
+            for item in data.iter() {
+                if item["category"].as_str() == Some("full") {
+                    if let Some(url) = item["url"].as_str().filter(|u| !u.is_empty()) {
+                        candidates.push(url.to_string());
+                    }
+                }
+            }
+        }
+    } else {
+        if let Ok(list) = episode_candidates(title_id, episode, season) {
+            candidates.extend(
+                list.into_iter()
+                    .filter(|u| parse_tau_embed(u).is_some()),
+            );
+        }
+        if candidates.is_empty() {
+            if let Ok(candidate) = best_video_candidate(title_id, episode, season) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    for candidate in candidates {
+        let Some((embed_id, _)) = parse_tau_embed(&candidate) else {
+            continue;
+        };
+        if !seen.insert(embed_id) {
+            continue;
+        }
+        if let Some(url) = cdn_thumbnail_for_embed(&candidate) {
+            return Ok(json!({ "thumbnail": url }));
+        }
+    }
+    Ok(json!({ "thumbnail": Value::Null }))
 }
 
 fn movie_candidates(title_id: u64) -> Result<Vec<String>, String> {
@@ -1351,6 +1515,195 @@ fn resolve_embed_only(embed: &str, prefer: &str) -> Result<Value, String> {
     }))
 }
 
+// ---------------------------------------------------------------------------
+// İntro/outro atlama planı + şarkı bilgisi (tau most-sought)
+// ---------------------------------------------------------------------------
+
+const DEFAULT_PLAYER_SECRET: &str = "t4u_pl4y3r_s3cr3t_k3y";
+
+fn hmac_sha256_hex(key: &str, message: &str) -> String {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key.as_bytes());
+    let tag = ring::hmac::sign(&key, message.as_bytes());
+    tag.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn valid_song_url(raw: &str) -> Option<String> {
+    let url = raw.trim();
+    if !url.starts_with("https://") || url.contains([' ', '\'', '"', '\n', '\r']) {
+        return None;
+    }
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("");
+    matches!(host, "open.spotify.com" | "music.apple.com" | "lis.tn")
+        .then(|| url.to_string())
+}
+
+fn parse_skip_song(v: &Value) -> Option<Value> {
+    if !v.is_object() {
+        return None;
+    }
+    let title = v["title"].as_str().unwrap_or("").trim();
+    let artist = v["artist"].as_str().unwrap_or("").trim();
+    if title.is_empty() && artist.is_empty() {
+        return None;
+    }
+    let url = ["spotify_url", "apple_music_url", "song_link"]
+        .iter()
+        .filter_map(|key| v[*key].as_str())
+        .find_map(valid_song_url);
+    Some(json!({
+        "title": title,
+        "artist": artist,
+        "url": url,
+    }))
+}
+
+fn parse_skip_range(v: &Value, key: &str) -> Option<(f64, f64)> {
+    let seg = &v[key];
+    let from = seg["from"].as_f64()?;
+    let to = seg["to"].as_f64()?;
+    if from >= 0.0 && to > from && to - from >= 5.0 && to <= 86_400.0 {
+        Some((from, to))
+    } else {
+        None
+    }
+}
+
+fn parse_skip_payload(v: &Value) -> Value {
+    let intro = parse_skip_range(v, "intro");
+    let outro = parse_skip_range(v, "outro");
+    let opening = parse_skip_song(&v["music"]);
+    let ending = parse_skip_song(&v["outro_music"]);
+    json!({
+        "introFrom": intro.map(|x| x.0),
+        "introTo": intro.map(|x| x.1),
+        "outroFrom": outro.map(|x| x.0),
+        "outroTo": outro.map(|x| x.1),
+        "openingSong": opening,
+        "endingSong": ending,
+    })
+}
+
+/// Bölüm süresine göre bariz hatalı API aralıklarını eler: intro ilk %45'te,
+/// outro son %55'te olmalı. (Örn. 24 dk'lık bölümde 19:35 "intro" kaydı.)
+fn sanitize_skip_times(out: &mut Value, duration: f64) {
+    if !(duration > 60.0) {
+        return;
+    }
+    let late_intro = out["introFrom"]
+        .as_f64()
+        .map(|from| from > duration * 0.45)
+        .unwrap_or(false);
+    if late_intro {
+        out["introFrom"] = Value::Null;
+        out["introTo"] = Value::Null;
+    }
+    let early_outro = out["outroFrom"]
+        .as_f64()
+        .map(|from| from < duration * 0.45)
+        .unwrap_or(false);
+    if early_outro {
+        out["outroFrom"] = Value::Null;
+        out["outroTo"] = Value::Null;
+    }
+}
+
+fn tau_skip_plan(embed: &str) -> Result<Value, String> {
+    let (embed_id, vid) = parse_tau_embed(embed)
+        .ok_or_else(|| "tau embed bulunamadı".to_string())?;
+    let mut url = format!("{TAU}/api/video/{embed_id}");
+    if !vid.is_empty() {
+        url.push_str(&format!("?vid={vid}"));
+    }
+    let d = fetch_json_timeout(&url, 8)?;
+    let str_field = |key: &str| -> String {
+        d[key]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| d[key].as_u64().map(|n| n.to_string()).unwrap_or_default())
+    };
+    let tau_id = d["_id"].as_str().unwrap_or("").trim().to_string();
+    let title_id = str_field("title_id");
+    let translator = str_field("translator");
+    if tau_id.is_empty() || title_id.is_empty() || translator.is_empty() {
+        return Err("tau meta eksik".to_string());
+    }
+    let season = str_field("season_number");
+    let episode = str_field("episode_number");
+    let slug = format!("{title_id}_{season}_{episode}_{translator}");
+    let sig = hmac_sha256_hex(DEFAULT_PLAYER_SECRET, &slug);
+    let most_sought = format!("{TAU}/api/most-sought/{slug}?tauId={tau_id}");
+    let resp = http()?
+        .get(&most_sought)
+        .header("Accept", "application/json")
+        .header("x-player-sig", sig)
+        .header("Referer", format!("{BASE}/"))
+        .timeout(Duration::from_secs(8))
+        .send()
+        .map_err(|e| format!("most-sought: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().map_err(|e| format!("most-sought yanıtı: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("most-sought HTTP {}", status.as_u16()));
+    }
+    let v: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("most-sought çözümlenemedi: {e}"))?;
+    let mut out = parse_skip_payload(&v);
+    sanitize_skip_times(&mut out, d["duration"].as_f64().unwrap_or(0.0));
+    Ok(out)
+}
+
+fn skip_plan(
+    title_id: u64,
+    season: u64,
+    episode: u64,
+    is_movie: bool,
+    embed: &str,
+) -> Result<Value, String> {
+    let mut last_err: Option<String> = None;
+    let try_embed = |candidate: &str, last_err: &mut Option<String>| -> Option<Value> {
+        if parse_tau_embed(candidate).is_none() {
+            return None;
+        }
+        match tau_skip_plan(candidate) {
+            Ok(plan) => Some(plan),
+            Err(e) => {
+                *last_err = Some(e);
+                None
+            }
+        }
+    };
+    if let Some(plan) = try_embed(embed, &mut last_err) {
+        return Ok(plan);
+    }
+    if is_movie {
+        if let Ok(data) = fetch_movie_videos(title_id, MOVIE_VIDEO_MAX_ITEMS) {
+            for item in data.iter().take(5) {
+                let Some(candidate) = item["url"].as_str() else { continue };
+                if let Some(plan) = try_embed(candidate, &mut last_err) {
+                    return Ok(plan);
+                }
+            }
+        }
+    } else {
+        if let Ok(candidates) = episode_candidates(title_id, episode, season) {
+            for candidate in candidates.iter().take(5) {
+                if let Some(plan) = try_embed(candidate, &mut last_err) {
+                    return Ok(plan);
+                }
+            }
+        }
+        if let Ok(candidate) = best_video_candidate(title_id, episode, season) {
+            if let Some(plan) = try_embed(&candidate, &mut last_err) {
+                return Ok(plan);
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| "Atlanacak zaman bulunamadı".to_string()))
+}
+
 fn calendar() -> Result<Value, String> {
     let d = cached_json(
         "calendar",
@@ -1630,6 +1983,42 @@ pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_resolveEmbedJso
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_skipJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    title_id: jni::sys::jlong,
+    episode: jni::sys::jint,
+    season: jni::sys::jint,
+    is_movie: jni::sys::jboolean,
+    embed: JString,
+) -> jstring {
+    let title_id = if title_id < 0 { 0 } else { title_id as u64 };
+    let episode = if episode < 0 { 1 } else { episode as u64 };
+    let season = if season < 1 { 1 } else { season as u64 };
+    let is_movie = is_movie != 0;
+    let embed: String = env.get_string(&embed).map(|s| s.into()).unwrap_or_default();
+    let out = guarded(move || skip_plan(title_id, season, episode, is_movie, &embed));
+    jni_new_string(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_episodeThumbnailJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    title_id: jni::sys::jlong,
+    episode: jni::sys::jint,
+    season: jni::sys::jint,
+    is_movie: jni::sys::jboolean,
+) -> jstring {
+    let title_id = if title_id < 0 { 0 } else { title_id as u64 };
+    let episode = if episode < 1 { 1 } else { episode as u64 };
+    let season = if season < 1 { 1 } else { season as u64 };
+    let is_movie = is_movie != 0;
+    let out = guarded(move || episode_thumbnail(title_id, season, episode, is_movie));
+    jni_new_string(&mut env, out)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_veilzon_animecix_core_NativeCore_calendarJson(
     mut env: JNIEnv,
     _class: JClass,
@@ -1708,6 +2097,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn skip_payload_filters_ranges_and_extracts_song() {
+        let v = json!({
+            "intro": {"from": 90, "to": 180},
+            "outro": {"from": 1345, "to": 1340},
+            "music": {
+                "title": "Kaibutsu",
+                "artist": "YOASOBI",
+                "spotify_url": "https://open.spotify.com/track/x"
+            },
+            "outro_music": {
+                "title": "Yasashii Suisei",
+                "artist": "YOASOBI",
+                "song_link": "https://evil.example/x"
+            }
+        });
+        let out = parse_skip_payload(&v);
+        assert_eq!(out["introFrom"], json!(90.0));
+        assert_eq!(out["introTo"], json!(180.0));
+        assert_eq!(out["outroFrom"], Value::Null);
+        assert_eq!(out["openingSong"]["title"], json!("Kaibutsu"));
+        assert_eq!(
+            out["openingSong"]["url"],
+            json!("https://open.spotify.com/track/x")
+        );
+        assert_eq!(out["endingSong"]["title"], json!("Yasashii Suisei"));
+        assert_eq!(out["endingSong"]["url"], Value::Null);
+    }
+
+    #[test]
+    fn hmac_signature_is_64_hex_chars() {
+        let sig = hmac_sha256_hex(DEFAULT_PLAYER_SECRET, "11884_1_1_355");
+        assert_eq!(sig.len(), 64);
+        assert!(sig.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
     fn tmdb_urls_resized() {
         assert_eq!(
             tmdb_sized(Some("https://image.tmdb.org/t/p/original/a.jpg"), "w500").as_deref(),
@@ -1718,6 +2143,86 @@ mod tests {
             Some("https://example.com/a.jpg")
         );
         assert_eq!(tmdb_sized(None, "w500"), None);
+    }
+
+    #[test]
+    fn placeholder_thumbnails_filtered_and_tau_frame_picked() {
+        assert!(is_placeholder_thumbnail("https://animecix.com/random/53078261.png"));
+        assert!(is_placeholder_thumbnail("https://animecix.tv/backgrounds/back20-min.jpg"));
+        assert!(!is_placeholder_thumbnail(
+            "https://cdn.mangacix.net/file/tau-video/thb/x-42.jpg"
+        ));
+        assert_eq!(
+            clean_thumbnail(Some("https://animecix.com/random/1.png"), "w300"),
+            None
+        );
+        assert_eq!(
+            clean_thumbnail(Some("https://image.tmdb.org/t/p/original/a.jpg"), "w300").as_deref(),
+            Some("https://image.tmdb.org/t/p/w300/a.jpg")
+        );
+        let d = json!({
+            "duration": 1400.0,
+            "thumbnails": {
+                "0": "https://x/0.jpg",
+                "680": "https://x/680.jpg",
+                "700": "https://x/700.jpg",
+                "1420": "https://x/1420.jpg"
+            }
+        });
+        assert_eq!(pick_tau_thumbnail(&d).as_deref(), Some("https://x/700.jpg"));
+        assert_eq!(pick_tau_thumbnail(&json!({"thumbnails": {}})), None);
+        let urls = cdn_thumbnail_urls("abc");
+        assert_eq!(
+            urls[0],
+            "https://cdn.mangacix.net/file/tau-video/thb/abc-30.jpg"
+        );
+        assert_eq!(urls.len(), 4);
+    }
+
+    #[test]
+    fn implausible_skip_ranges_are_dropped_by_duration() {
+        let mut v = json!({
+            "introFrom": 1175.0,
+            "introTo": 1262.0,
+            "outroFrom": Value::Null,
+            "outroTo": Value::Null
+        });
+        sanitize_skip_times(&mut v, 1470.0);
+        assert_eq!(v["introFrom"], Value::Null);
+        assert_eq!(v["introTo"], Value::Null);
+
+        let mut good = json!({
+            "introFrom": 104.0,
+            "introTo": 195.0,
+            "outroFrom": 1293.0,
+            "outroTo": 1380.0
+        });
+        sanitize_skip_times(&mut good, 1380.0);
+        assert_eq!(good["introFrom"], json!(104.0));
+        assert_eq!(good["outroFrom"], json!(1293.0));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_episode_thumbnail() {
+        let out = episode_thumbnail(7889, 2, 3, false).expect("thumbnail");
+        let url = out["thumbnail"].as_str().expect("thumbnail url");
+        assert!(url.starts_with("http"), "{out}");
+        eprintln!("thumbnail: {url}");
+    }
+
+    #[test]
+    #[ignore]
+    fn live_skip_plan_hotaru() {
+        for embed in [
+            "https://tau-video.xyz/embed/6b2ec76636761b48f773a46d",
+            "https://tau-video.xyz/embed/6b2eab5e2aae77f68e041118",
+        ] {
+            let out = skip_plan(13562, 1, 12, false, embed).expect("skip plan");
+            eprintln!("skip {embed} -> {out}");
+            assert!(out["introFrom"].is_number(), "{out}");
+            assert!(out["openingSong"]["title"].is_string(), "{out}");
+        }
     }
 
     #[test]

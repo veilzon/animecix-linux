@@ -1,4 +1,4 @@
-use gtk::prelude::*;
+use adw::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -29,9 +29,45 @@ impl App {
             ep.season,
             ep.episode,
         ) {
-            self.play_local_record(title, ep, &rec);
+            self.ask_local_or_stream(title, ep, rec);
             return;
         }
+        self.play_stream(title, ep);
+    }
+
+    fn ask_local_or_stream(
+        &self,
+        title: &Title,
+        ep: &Episode,
+        rec: crate::download::DownloadRecord,
+    ) {
+        let dialog = adw::MessageDialog::builder()
+            .transient_for(&self.window)
+            .modal(true)
+            .heading("İndirilen bölüm açılsın mı?")
+            .body(format!(
+                "{} • S{} B{} cihazında indirilmiş. İndirilen dosyadan mı yoksa internetten mi oynatılsın?",
+                title.name, ep.season, ep.episode
+            ))
+            .build();
+        dialog.add_response("cancel", "İptal");
+        dialog.add_response("stream", "İnternetten Oynat");
+        dialog.add_response("local", "İndirilenden Oynat");
+        dialog.set_response_appearance("local", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("local"));
+        dialog.set_close_response("cancel");
+        let this = self.clone_ref();
+        let title_c = title.clone();
+        let ep_c = ep.clone();
+        dialog.connect_response(None, move |_, response| match response {
+            "local" => this.play_local_record(&title_c, &ep_c, &rec),
+            "stream" => this.play_stream(&title_c, &ep_c),
+            _ => {}
+        });
+        dialog.present();
+    }
+
+    fn play_stream(&self, title: &Title, ep: &Episode) {
         let use_vvc =
             self.settings.borrow().veilzonsubs_vvc && self.settings.borrow().embedded_player;
         let warm_dir = if use_vvc {
@@ -970,6 +1006,7 @@ impl App {
             ops: self.ops.clone(),
             discord: self.discord_rpc.clone(),
             progress: self.progress.clone(),
+            progress_bars: self.progress_bars.clone(),
             on_back,
             on_play_episode,
             on_select_fansub,

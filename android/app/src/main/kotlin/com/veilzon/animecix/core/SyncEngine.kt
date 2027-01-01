@@ -27,6 +27,7 @@ object SyncEngine {
         JSONObject().apply {
             put("watch", WatchStore.exportSync())
             put("library", LibraryStore.exportSync())
+            put("playing", PlaybackPresence.current() ?: JSONObject.NULL)
         }
 
     private val syncLock = Any()

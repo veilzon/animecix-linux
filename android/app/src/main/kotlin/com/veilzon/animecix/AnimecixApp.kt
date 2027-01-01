@@ -67,6 +67,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -75,6 +76,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.rememberWideNavigationRailState
@@ -120,6 +122,7 @@ import com.veilzon.animecix.core.DownloadStatus
 import com.veilzon.animecix.core.Episode
 import com.veilzon.animecix.core.HomeCategory
 import com.veilzon.animecix.core.LibraryStore
+import com.veilzon.animecix.core.ResolvedVideo
 import com.veilzon.animecix.core.SettingsStore
 import com.veilzon.animecix.core.Title
 import com.veilzon.animecix.core.WatchEntry
@@ -133,6 +136,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class NavItem(val label: String, val icon: String)
+
+private data class LocalPlayPrompt(
+    val title: Title,
+    val episode: Episode,
+    val file: String,
+)
 
 private val destinations =
     listOf(
@@ -172,6 +181,7 @@ fun AnimecixApp(
     var detailTitle by remember { mutableStateOf<Title?>(null) }
     var lastDetailTitle by remember { mutableStateOf<Title?>(null) }
     var playRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
+    var localPlayPrompt by remember { mutableStateOf<LocalPlayPrompt?>(null) }
     var playerExpanded by remember { mutableStateOf(true) }
     var playerClosing by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -196,9 +206,30 @@ fun AnimecixApp(
         lastDetailTitle = it
         detailTitle = it
     }
+    val startPlayWithEmbed: (Title, Episode, ResolvedVideo?, Boolean) -> Unit =
+        { title, episode, video, preferLocal ->
+            playRequest =
+                PlaybackRequest(
+                    title = title,
+                    episode = episode,
+                    initialVideo = video,
+                    preferLocal = preferLocal,
+                )
+            playerExpanded = true
+        }
     val startPlay: (Title, Episode) -> Unit = { title, episode ->
-        playRequest = PlaybackRequest(title, episode)
-        playerExpanded = true
+        val file =
+            DownloadManager.completedFileFor(
+                context,
+                title.id,
+                episode.season,
+                episode.episode,
+            )
+        if (file != null) {
+            localPlayPrompt = LocalPlayPrompt(title, episode, file.absolutePath)
+        } else {
+            startPlayWithEmbed(title, episode, null, false)
+        }
     }
     val startLocalPlay: (DownloadItem) -> Unit = { item ->
         val file = DownloadManager.completedFileFor(context, item)
@@ -295,7 +326,9 @@ fun AnimecixApp(
                     DetailScreen(
                         title = title,
                         onBack = { detailTitle = null },
-                        onPlay = { episode -> startPlay(title, episode) },
+                        onPlay = { episode, video, preferLocal ->
+                            startPlayWithEmbed(title, episode, video, preferLocal)
+                        },
                     )
                 }
             }
@@ -312,6 +345,53 @@ fun AnimecixApp(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+            }
+            localPlayPrompt?.let { prompt ->
+                AlertDialog(
+                    onDismissRequest = { localPlayPrompt = null },
+                    title = { Text("İndirilen bölüm açılsın mı?") },
+                    text = {
+                        Text(
+                            "${prompt.title.name} • S${prompt.episode.season} B${prompt.episode.episode} " +
+                                "cihazında indirilmiş. İndirilen dosyadan mı yoksa internetten mi oynatılsın?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                localPlayPrompt = null
+                                playRequest =
+                                    PlaybackRequest(
+                                        title = prompt.title,
+                                        episode = prompt.episode,
+                                        preferLocal = true,
+                                    )
+                                playerExpanded = true
+                            }
+                        ) {
+                            Text("İndirilenden Oynat")
+                        }
+                    },
+                    dismissButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    localPlayPrompt = null
+                                    playRequest =
+                                        PlaybackRequest(
+                                            title = prompt.title,
+                                            episode = prompt.episode,
+                                            ignoreDownload = true,
+                                        )
+                                    playerExpanded = true
+                                }
+                            ) {
+                                Text("İnternetten Oynat")
+                            }
+                            TextButton(onClick = { localPlayPrompt = null }) { Text("İptal") }
+                        }
+                    },
+                )
             }
             AnimatedVisibility(
                 visible = settingsOpen,

@@ -4,7 +4,10 @@ package com.veilzon.animecix
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.util.Rational
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -48,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,8 +83,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -107,6 +113,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import io.github.yuroyami.libmpvkt.EndFileReason
 import io.github.yuroyami.libmpvkt.Mpv
+import io.github.yuroyami.libmpvkt.MpvChapter
 import io.github.yuroyami.libmpvkt.MpvCommands
 import io.github.yuroyami.libmpvkt.MpvEvent
 import io.github.yuroyami.libmpvkt.MpvPlaybackState
@@ -127,8 +134,17 @@ import com.veilzon.animecix.core.DownloadManager
 import com.veilzon.animecix.core.DownloadStatus
 import com.veilzon.animecix.core.EpisodeThumbCache
 import com.veilzon.animecix.core.Episode
+import com.veilzon.animecix.core.PlaybackPresence
 import com.veilzon.animecix.core.ResolvedVideo
+import com.veilzon.animecix.core.ChapterPoint
 import com.veilzon.animecix.core.SettingsStore
+import com.veilzon.animecix.core.SkipKind
+import com.veilzon.animecix.core.SkipPlan
+import com.veilzon.animecix.core.SkipTarget
+import com.veilzon.animecix.core.bufferFraction
+import com.veilzon.animecix.core.chapterSkipPlan
+import com.veilzon.animecix.core.mergeSkipPlans
+import com.veilzon.animecix.core.skipTarget
 import com.veilzon.animecix.core.Title
 import com.veilzon.animecix.core.WatchEntry
 import com.veilzon.animecix.core.WatchStore
@@ -141,7 +157,49 @@ internal data class PlaybackRequest(
     val title: Title,
     val episode: Episode,
     val localFile: String? = null,
+    val initialVideo: ResolvedVideo? = null,
+    val preferLocal: Boolean = false,
+    val ignoreDownload: Boolean = false,
 )
+
+/**
+ * Açık istekte verilen yerel dosya ya da cihazda tamamlanmış indirme varsa
+ * onu döner; indirilen bölüm akışa göre önceliklidir.
+ */
+private fun localFileForEpisode(
+    context: Context,
+    request: PlaybackRequest,
+    episode: Episode,
+): String? {
+    val requested =
+        episode.season == request.episode.season &&
+            episode.episode == request.episode.episode
+    if (request.localFile != null && requested) {
+        return request.localFile
+    }
+    if (request.initialVideo != null && requested) {
+        return null
+    }
+    if (request.ignoreDownload) {
+        return null
+    }
+    if (request.preferLocal && requested) {
+        return DownloadManager.completedFileFor(
+                context,
+                request.title.id,
+                episode.season,
+                episode.episode,
+            )
+            ?.absolutePath
+    }
+    return DownloadManager.completedFileFor(
+            context,
+            request.title.id,
+            episode.season,
+            episode.episode,
+        )
+        ?.absolutePath
+}
 
 private sealed interface PlayerLoadState {
     data object Loading : PlayerLoadState
@@ -175,13 +233,28 @@ internal fun PlaybackHost(
     var currentEpisode by remember { mutableStateOf(request.episode) }
     var episodes by remember { mutableStateOf<List<Episode>>(emptyList()) }
     var sources by remember { mutableStateOf<List<CatalogSourceGroup>>(emptyList()) }
-    var selectedEmbed by remember { mutableStateOf<String?>(null) }
+    var selectedEmbed by remember { mutableStateOf<String?>(request.initialVideo?.embed) }
+    var episodeResetDone by remember { mutableStateOf(false) }
+    var usedInitialVideo by remember { mutableStateOf(false) }
     var preferredQuality by remember {
         mutableStateOf(SettingsStore.getString("preferred_quality", "best").ifBlank { "best" })
     }
     var resumeOverrideMs by remember { mutableStateOf<Long?>(null) }
     var tracks by remember { mutableStateOf<List<MpvTrack>>(emptyList()) }
-    var state by remember { mutableStateOf<PlayerLoadState>(PlayerLoadState.Loading) }
+    var chapters by remember { mutableStateOf<List<MpvChapter>>(emptyList()) }
+    var bufferedSeconds by remember { mutableStateOf<Double?>(null) }
+    var apiSkipPlan by remember { mutableStateOf<SkipPlan?>(null) }
+    var introDone by remember(currentEpisode.season, currentEpisode.episode) {
+        mutableStateOf(false)
+    }
+    var outroDone by remember(currentEpisode.season, currentEpisode.episode) {
+        mutableStateOf(false)
+    }
+    var state by remember {
+        mutableStateOf<PlayerLoadState>(
+            request.initialVideo?.let { PlayerLoadState.Ready(it) } ?: PlayerLoadState.Loading
+        )
+    }
     var retryKey by remember { mutableIntStateOf(0) }
     var pendingResumeMs by remember { mutableStateOf(0L) }
     val settingsRevision = SettingsStore.revision
@@ -212,6 +285,14 @@ internal fun PlaybackHost(
         mpv.observe(MpvProperties.TrackList).collect { tracks = it.orEmpty() }
     }
 
+    LaunchedEffect(mpv) {
+        mpv.observe(MpvProperties.ChapterList).collect { chapters = it.orEmpty() }
+    }
+
+    LaunchedEffect(mpv) {
+        mpv.observe(MpvProperties.DemuxerCacheTime).collect { bufferedSeconds = it }
+    }
+
     LaunchedEffect(request.title.id) {
         if (request.localFile == null) {
             CatalogRepository.episodes(request.title).onSuccess { list ->
@@ -221,11 +302,79 @@ internal fun PlaybackHost(
     }
 
     LaunchedEffect(currentEpisode.season, currentEpisode.episode) {
-        selectedEmbed = null
+        if (episodeResetDone) {
+            selectedEmbed = null
+        } else {
+            episodeResetDone = true
+        }
         resumeOverrideMs = null
         if (request.localFile == null) {
             CatalogRepository.sources(request.title, currentEpisode).onSuccess { sources = it }
         }
+    }
+
+    LaunchedEffect(currentEpisode.season, currentEpisode.episode) {
+        bufferedSeconds = null
+        chapters = emptyList()
+        apiSkipPlan = null
+    }
+
+    val readyVideo = (state as? PlayerLoadState.Ready)?.video
+    LaunchedEffect(
+        request.title.id,
+        currentEpisode.season,
+        currentEpisode.episode,
+        readyVideo?.embed,
+        readyVideo?.url,
+        request.localFile,
+    ) {
+        apiSkipPlan = null
+        if (localFileForEpisode(context, request, currentEpisode) != null) {
+            val saved =
+                DownloadManager.itemForEpisode(
+                    request.title.id,
+                    currentEpisode.season,
+                    currentEpisode.episode,
+                )?.skip
+            if (saved != null && saved.hasContent) {
+                apiSkipPlan = saved
+                return@LaunchedEffect
+            }
+        }
+        val video = readyVideo ?: return@LaunchedEffect
+        CatalogRepository.skipPlan(request.title, currentEpisode, video.embed)
+            .onSuccess { plan ->
+                if (plan.hasContent) apiSkipPlan = plan
+            }
+    }
+
+    val presenceReady = state is PlayerLoadState.Ready
+    LaunchedEffect(
+        presenceReady,
+        playback.status,
+        request.title.id,
+        currentEpisode.season,
+        currentEpisode.episode,
+    ) {
+        if (presenceReady && playback.status != MpvPlaybackState.Status.Ended) {
+            PlaybackPresence.show(request.title, currentEpisode)
+        } else {
+            PlaybackPresence.clear()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { PlaybackPresence.clear() }
+    }
+
+    val chapterPlan =
+        remember(chapters, playback.durationSeconds) {
+            chapterSkipPlan(
+                chapters.map { ChapterPoint(it.title.orEmpty(), it.timeSeconds) },
+                playback.durationSeconds ?: 0.0,
+            )
+        }
+    val skipPlan = remember(apiSkipPlan, chapterPlan, playback.durationSeconds) {
+        mergeSkipPlans(apiSkipPlan, chapterPlan, playback.durationSeconds ?: 0.0)
     }
 
     LaunchedEffect(
@@ -235,12 +384,7 @@ internal fun PlaybackHost(
         preferredQuality,
         retryKey,
     ) {
-        state = PlayerLoadState.Loading
-        val localPath =
-            request.localFile?.takeIf {
-                currentEpisode.season == request.episode.season &&
-                    currentEpisode.episode == request.episode.episode
-            }
+        val localPath = localFileForEpisode(context, request, currentEpisode)
         if (localPath != null) {
             state =
                 PlayerLoadState.Ready(
@@ -253,6 +397,22 @@ internal fun PlaybackHost(
                 )
             return@LaunchedEffect
         }
+        val initialVideo = request.initialVideo
+        val isInitialEpisode =
+            currentEpisode.season == request.episode.season &&
+                currentEpisode.episode == request.episode.episode
+        if (
+            initialVideo != null &&
+                isInitialEpisode &&
+                selectedEmbed == initialVideo.embed &&
+                retryKey == 0 &&
+                !usedInitialVideo
+        ) {
+            usedInitialVideo = true
+            state = PlayerLoadState.Ready(initialVideo)
+            return@LaunchedEffect
+        }
+        state = PlayerLoadState.Loading
         runCatching { mpv.command(MpvCommands.stop()) }
         val result =
             if (selectedEmbed != null) {
@@ -374,30 +534,25 @@ internal fun PlaybackHost(
     // Kaldığın yeri düzenli olarak kaydet; duraklatınca/küçültünce/kapanınca
     // anında yaz ve ekranları tazele.
     LaunchedEffect(mpv, currentEpisode, expanded) {
-        var wasPlaying = false
         while (true) {
             val snapshot = mpv.playback.value
             val posMs = ((snapshot.positionSeconds ?: 0.0) * 1000.0).toLong()
             val durMs = ((snapshot.durationSeconds ?: 0.0) * 1000.0).toLong()
-            val playingNow =
-                snapshot.status == MpvPlaybackState.Status.Playing ||
-                    snapshot.status == MpvPlaybackState.Status.Buffering
             val ended = snapshot.status == MpvPlaybackState.Status.Ended
+            bufferedSeconds =
+                mpv[MpvProperties.DemuxerCacheTime].getOrNull() ?: bufferedSeconds
             if (durMs > 0L && posMs > 0L) {
-                val shouldNotify =
-                    !expanded ||
-                        ended ||
-                        (wasPlaying && snapshot.status == MpvPlaybackState.Status.Paused)
+                val effectivePos = if (ended) durMs else posMs
                 WatchStore.saveProgress(
                     request.title,
                     currentEpisode,
-                    if (ended) durMs else posMs,
+                    effectivePos,
                     durMs,
-                    notify = shouldNotify,
+                    notify = true,
                 )
+                PlaybackPresence.show(request.title, currentEpisode, effectivePos, durMs)
             }
-            wasPlaying = playingNow
-            delay(2000)
+            delay(1000)
         }
     }
     DisposableEffect(mpv, currentEpisode) {
@@ -626,6 +781,16 @@ internal fun PlaybackHost(
                         onSelectQuality = selectQuality,
                         onSelectEmbed = selectEmbed,
                         onSelectEpisode = { currentEpisode = it },
+                        bufferedSeconds = bufferedSeconds,
+                        skipPlan = skipPlan,
+                        introDone = introDone,
+                        outroDone = outroDone,
+                        onSkipDone = { kind ->
+                            when (kind) {
+                                SkipKind.Intro -> introDone = true
+                                SkipKind.Outro -> outroDone = true
+                            }
+                        },
                         onMinimize = onMinimize,
                         onClose = onClose,
                     )
@@ -645,6 +810,7 @@ internal fun PlaybackHost(
                     episode = currentEpisode,
                     player = mpv,
                     playback = playback,
+                    bufferedSeconds = bufferedSeconds,
                     loading = state is PlayerLoadState.Loading,
                     failed = state is PlayerLoadState.Failed,
                     quality = readyState?.video?.quality.orEmpty(),
@@ -825,6 +991,11 @@ private fun FullPlayer(
     onSelectQuality: (String) -> Unit,
     onSelectEmbed: (String?) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
+    bufferedSeconds: Double?,
+    skipPlan: SkipPlan?,
+    introDone: Boolean,
+    outroDone: Boolean,
+    onSkipDone: (SkipKind) -> Unit,
     onMinimize: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -858,6 +1029,11 @@ private fun FullPlayer(
                     player = player,
                     playback = playback,
                     nextEpisode = nextEpisode,
+                    bufferedSeconds = bufferedSeconds,
+                    skipPlan = skipPlan,
+                    introDone = introDone,
+                    outroDone = outroDone,
+                    onSkipDone = onSkipDone,
                     onSelectEpisode = onSelectEpisode,
                     onOpenEpisodes = toggleEpisodes,
                     onOpenSources = { showSourcesSheet = true },
@@ -904,6 +1080,11 @@ private fun FullPlayer(
                 player = player,
                 playback = playback,
                 nextEpisode = nextEpisode,
+                bufferedSeconds = bufferedSeconds,
+                skipPlan = skipPlan,
+                introDone = introDone,
+                outroDone = outroDone,
+                onSkipDone = onSkipDone,
                 onSelectEpisode = onSelectEpisode,
                 onOpenEpisodes = toggleEpisodes,
                 onOpenSources = { showSourcesSheet = true },
@@ -1000,6 +1181,11 @@ private fun PlayerViewport(
     player: Mpv,
     playback: MpvPlaybackState,
     nextEpisode: Episode?,
+    bufferedSeconds: Double?,
+    skipPlan: SkipPlan?,
+    introDone: Boolean,
+    outroDone: Boolean,
+    onSkipDone: (SkipKind) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
     onOpenEpisodes: () -> Unit,
     onOpenSources: () -> Unit,
@@ -1064,6 +1250,34 @@ private fun PlayerViewport(
         playback.status == MpvPlaybackState.Status.Buffering ||
             playback.status == MpvPlaybackState.Status.Loading
     val isEnded = playback.status == MpvPlaybackState.Status.Ended
+    val positionSeconds = playback.positionSeconds ?: 0.0
+    val durationSeconds = playback.durationSeconds ?: 0.0
+    val activeSkip = skipTarget(skipPlan, positionSeconds, introDone, outroDone)
+    LaunchedEffect(activeSkip != null) {
+        if (activeSkip != null) controlsVisible = true
+    }
+    val activeSong =
+        when (activeSkip?.kind) {
+            SkipKind.Intro -> skipPlan?.openingSong
+            SkipKind.Outro -> skipPlan?.endingSong
+            null -> null
+        }
+    val openSong: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure { gestureHint = "Bağlantı açılamadı" }
+    }
+    val performSkip: (SkipTarget) -> Unit = { target ->
+        player.command(
+            MpvCommands.seek(
+                target.targetSeconds,
+                SeekMode.Absolute,
+                SeekPrecision.Exact,
+            )
+        )
+        onSkipDone(target.kind)
+        gestureHint = if (target.kind == SkipKind.Intro) "İntro atlandı" else "Outro atlandı"
+    }
 
     LaunchedEffect(positionMs, durationMs, scrubbing) {
         if (!scrubbing) {
@@ -1076,8 +1290,8 @@ private fun PlayerViewport(
         }
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, scrubbing, locked) {
-        if (!locked && controlsVisible && isPlaying && !scrubbing) {
+    LaunchedEffect(controlsVisible, isPlaying, scrubbing, locked, activeSkip != null) {
+        if (!locked && controlsVisible && isPlaying && !scrubbing && activeSkip == null) {
             delay(3200)
             controlsVisible = false
         }
@@ -1270,6 +1484,134 @@ private fun PlayerViewport(
             }
         }
 
+        // İntro/outro atla düğmesi ve şarkı kartı; alt kontrol paneliyle birlikte
+        // aşağı kayıp gizlenir.
+        AnimatedVisibility(
+            visible = controlsVisible && !locked && activeSkip != null,
+            enter =
+                slideInVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) { height -> height } +
+                    fadeIn(tween(180)),
+            exit =
+                slideOutVertically(
+                    animationSpec = tween(180, easing = FastOutSlowInEasing)
+                ) { height -> height } +
+                    fadeOut(tween(140)),
+            modifier =
+                Modifier.align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 142.dp),
+        ) {
+            val interaction = remember { MutableInteractionSource() }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier =
+                    Modifier.pressScale(interaction)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                        ) {
+                            activeSkip?.let(performSkip)
+                        },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SymbolIcon(
+                        name = "skip_next",
+                        contentDescription = null,
+                        size = 20.dp,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Text(
+                        text =
+                            if (activeSkip?.kind == SkipKind.Intro) "İntroyu Atla"
+                            else "Outro'yu Atla",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible && !locked && activeSkip != null && activeSong != null,
+            enter =
+                slideInVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) { height -> height } +
+                    fadeIn(tween(180)),
+            exit =
+                slideOutVertically(
+                    animationSpec = tween(180, easing = FastOutSlowInEasing)
+                ) { height -> height } +
+                    fadeOut(tween(140)),
+            modifier =
+                Modifier.align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, bottom = 142.dp, end = 150.dp),
+        ) {
+            val skipNow = activeSkip
+            val songNow = activeSong
+            if (skipNow != null && songNow != null) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Black.copy(alpha = 0.68f),
+                    contentColor = Color.White,
+                    modifier = Modifier.widthIn(max = 310.dp),
+                ) {
+                    Row(
+                        modifier =
+                            Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SymbolIcon("music_note", contentDescription = null, size = 20.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text =
+                                    (if (skipNow.kind == SkipKind.Intro) "Açılış: "
+                                    else "Kapanış: ") +
+                                        songNow.displayLine.ifBlank { "Şarkı" },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!songNow.url.isNullOrBlank()) {
+                            val songInteraction = remember { MutableInteractionSource() }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.16f),
+                                contentColor = Color.White,
+                                modifier =
+                                    Modifier.pressScale(songInteraction)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = songInteraction,
+                                            indication = LocalIndication.current,
+                                        ) { songNow.url?.let(openSong) },
+                            ) {
+                                Text(
+                                    text = "Dinle",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Orta kontroller
         AnimatedVisibility(
             visible = controlsVisible && !locked,
@@ -1446,35 +1788,79 @@ private fun PlayerViewport(
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Slider(
-                        value = sliderValue,
-                        onValueChange = {
-                            scrubbing = true
-                            scrubValue = it
-                        },
-                        onValueChangeFinished = {
-                            player.command(
-                                MpvCommands.seek(
-                                    scrubValue / 1000.0,
-                                    SeekMode.Absolute,
-                                    SeekPrecision.Exact,
-                                )
-                            )
-                            scrubbing = false
-                        },
-                        valueRange = 0f..duration,
-                        colors =
-                            SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                                activeTickColor = Color.Transparent,
-                                inactiveTickColor = Color.Transparent,
-                            ),
+                    val playedFraction = (sliderValue / duration).coerceIn(0f, 1f)
+                    val bufferedFraction =
+                        bufferFraction(
+                            positionSeconds,
+                            bufferedSeconds,
+                            durationSeconds,
+                        )
+                    val accent = MaterialTheme.colorScheme.primary
+                    Box(
                         modifier =
                             Modifier.fillMaxWidth()
                                 .height(32.dp),
-                    )
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Canvas(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = 10.dp)
+                                    .height(4.dp)
+                        ) {
+                            val radius = CornerRadius(size.height / 2f)
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.25f),
+                                size = size,
+                                cornerRadius = radius,
+                            )
+                            if (bufferedFraction > 0f) {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.45f),
+                                    size =
+                                        Size(
+                                            size.width * bufferedFraction.coerceAtLeast(playedFraction),
+                                            size.height,
+                                        ),
+                                    cornerRadius = radius,
+                                )
+                            }
+                            if (playedFraction > 0f) {
+                                drawRoundRect(
+                                    color = accent,
+                                    size = Size(size.width * playedFraction, size.height),
+                                    cornerRadius = radius,
+                                )
+                            }
+                        }
+                        Slider(
+                            value = sliderValue,
+                            onValueChange = {
+                                scrubbing = true
+                                scrubValue = it
+                            },
+                            onValueChangeFinished = {
+                                player.command(
+                                    MpvCommands.seek(
+                                        scrubValue / 1000.0,
+                                        SeekMode.Absolute,
+                                        SeekPrecision.Exact,
+                                    )
+                                )
+                                scrubbing = false
+                            },
+                            valueRange = 0f..duration,
+                            colors =
+                                SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.Transparent,
+                                    inactiveTrackColor = Color.Transparent,
+                                    activeTickColor = Color.Transparent,
+                                    inactiveTickColor = Color.Transparent,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1962,6 +2348,11 @@ private fun PlayerEpisodeRow(
                 null
             }
         }
+    LaunchedEffect(title.id, episode.season, episode.episode, episode.thumbnail, thumbRevision) {
+        if (episode.thumbnail.isNullOrBlank() && frameFile == null) {
+            EpisodeThumbCache.ensure(context, title, episode.season, episode.episode)
+        }
+    }
     val container =
         if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val contentColor =
@@ -1990,14 +2381,22 @@ private fun PlayerEpisodeRow(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            val coverModel: Any? =
-                episode.thumbnail?.takeIf { it.isNotBlank() }
-                    ?: frameFile
+            val fallbackCover: Any? =
+                frameFile
                     ?: title.backdrop?.takeIf { it.isNotBlank() }
                     ?: title.poster
-            if (coverModel != null) {
+            if (fallbackCover != null) {
                 AsyncImage(
-                    model = coverModel,
+                    model = fallbackCover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            val episodeCover = episode.thumbnail?.takeIf { it.isNotBlank() }
+            if (episodeCover != null) {
+                AsyncImage(
+                    model = episodeCover,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -2483,6 +2882,7 @@ private fun MiniPlayerForeground(
     episode: Episode,
     player: Mpv,
     playback: MpvPlaybackState,
+    bufferedSeconds: Double?,
     loading: Boolean,
     failed: Boolean,
     quality: String,
@@ -2507,6 +2907,18 @@ private fun MiniPlayerForeground(
             targetValue = progress,
             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
             label = "miniProgress",
+        )
+    val bufferedFraction =
+        bufferFraction(
+            playback.positionSeconds ?: 0.0,
+            bufferedSeconds,
+            playback.durationSeconds ?: 0.0,
+        )
+    val animatedBuffer by
+        animateFloatAsState(
+            targetValue = bufferedFraction.coerceAtLeast(progress),
+            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+            label = "miniBuffer",
         )
     val buffering =
         playback.status == MpvPlaybackState.Status.Buffering ||
@@ -2676,6 +3088,13 @@ private fun MiniPlayerForeground(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         ) {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth(animatedBuffer.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f))
+            )
             Box(
                 modifier =
                     Modifier.fillMaxWidth(animatedProgress)

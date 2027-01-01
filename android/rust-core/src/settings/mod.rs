@@ -429,6 +429,7 @@ mod tests {
         "subtitle_size",
         "wifi_only_downloads",
         "download_quality",
+        "download_connections",
     ];
 
     #[test]
@@ -469,6 +470,7 @@ mod tests {
         assert_eq!(got["theme_palette"], serde_json::json!("mor"));
         assert_eq!(got["wifi_only_downloads"], serde_json::json!(true));
         assert_eq!(got["text_scale"], serde_json::json!("normal"));
+        assert_eq!(got["download_connections"], serde_json::json!(4));
     }
 
     #[test]
@@ -481,6 +483,9 @@ mod tests {
         let clamped = update(&base, "subtitle_size", &serde_json::json!(200))
             .expect("clamped");
         assert_eq!(clamped["subtitle_size"], serde_json::json!(90));
+        let clamped_conn = update(&base, "download_connections", &serde_json::json!(99))
+            .expect("clamped conn");
+        assert_eq!(clamped_conn["download_connections"], serde_json::json!(16));
         assert!(update(&base, "olmayan_ayar", &serde_json::json!(1)).is_err());
     }
 

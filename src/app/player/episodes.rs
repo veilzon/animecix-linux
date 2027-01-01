@@ -1,9 +1,21 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gtk::prelude::*;
 
-use crate::api::Episode;
+use crate::api::{Client, Episode};
+use crate::app::EpisodeBar;
+
+/// Oynatıcı bölüm çekmecesindeki satırların canlı ilerleme kaynağı.
+#[derive(Clone)]
+pub struct ProgressSource {
+    pub title_id: u64,
+    pub progress: Rc<RefCell<HashMap<String, (f64, f64)>>>,
+    pub progress_bars: Rc<RefCell<HashMap<String, EpisodeBar>>>,
+    pub client: Arc<Client>,
+}
 
 #[derive(Clone)]
 pub struct EpisodeDrawer {
@@ -169,6 +181,7 @@ pub fn render(
     current_episode: u64,
     runtime: Option<i64>,
     is_movie: bool,
+    progress_ctx: &ProgressSource,
     on_play: &Rc<dyn Fn(Episode)>,
 ) {
     drawer.strip.set_visible(!is_movie && episodes.len() > 1);
@@ -203,6 +216,7 @@ pub fn render(
         current_episode,
         runtime,
         is_movie,
+        progress_ctx,
         on_play,
     );
 }
@@ -215,6 +229,7 @@ fn render_season(
     current_episode: u64,
     runtime: Option<i64>,
     is_movie: bool,
+    progress_ctx: &ProgressSource,
     on_play: &Rc<dyn Fn(Episode)>,
 ) {
     clear(&drawer.season_bar);
@@ -231,6 +246,7 @@ fn render_season(
         }
         let drawer_c = drawer.clone();
         let eps = episodes.to_vec();
+        let ctx_c = progress_ctx.clone();
         let cb = on_play.clone();
         b.connect_clicked(move |_| {
             drawer_c.selected_season.set(s);
@@ -242,6 +258,7 @@ fn render_season(
                 current_episode,
                 runtime,
                 is_movie,
+                &ctx_c,
                 &cb,
             );
         });
@@ -296,6 +313,47 @@ fn render_season(
         meta.add_css_class("caption");
         meta.set_xalign(0.0);
         vb.append(&meta);
+
+        let key = format!("{}:{}:{}", progress_ctx.title_id, e.season, e.episode);
+        let (saved_pos, saved_dur) = progress_ctx
+            .progress
+            .borrow()
+            .get(&key)
+            .copied()
+            .unwrap_or((0.0, 0.0));
+        let watched = Rc::new(RefCell::new(
+            progress_ctx
+                .client
+                .is_watched(progress_ctx.title_id, e.season, e.episode)
+                || (saved_dur > 0.0 && saved_pos / saved_dur > 0.9),
+        ));
+        let bar = gtk::ProgressBar::new();
+        bar.add_css_class("episode-progress");
+        let (fraction, text) =
+            crate::app::episode_bar_display(*watched.borrow(), saved_pos, saved_dur);
+        bar.set_fraction(fraction);
+        bar.set_visible(text.is_some());
+        vb.append(&bar);
+        let time_lbl = gtk::Label::new(None);
+        time_lbl.add_css_class("dim-label");
+        time_lbl.add_css_class("caption");
+        time_lbl.set_xalign(0.0);
+        if let Some(text) = text {
+            time_lbl.set_text(&text);
+            time_lbl.set_visible(true);
+        } else {
+            time_lbl.set_visible(false);
+        }
+        vb.append(&time_lbl);
+        progress_ctx.progress_bars.borrow_mut().insert(
+            key,
+            EpisodeBar {
+                bar,
+                label: time_lbl,
+                watched,
+            },
+        );
+
         b.set_child(Some(&vb));
         if is_current {
             b.add_css_class("ep-current");

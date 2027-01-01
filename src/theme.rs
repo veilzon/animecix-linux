@@ -267,6 +267,11 @@ fn theme_css_inner(theme_id: &str, focus_enabled: bool) -> String {
         r = p.row_tint,
         hb = p.base,
     );
+    // Komut paleti ayrı bir toplevel; tema sağlayıcısı sonra eklendiği için
+    // genel `window` gradyanını burada (aynı sağlayıcı içinde) ezmek gerekir.
+    css.push_str(
+        "window.assistant-window { background-color: transparent; background-image: none; }\n",
+    );
     if is_animated_theme(id) {
         // Animasyonlu temalarda arka plan katmanı headerbar'ın altından görünür.
         css.push_str(
@@ -344,6 +349,10 @@ mod tests {
             assert!(
                 css.contains(".card-progress"),
                 "{id}: ilerleme çubuğu kuralı yok"
+            );
+            assert!(
+                css.contains("window.assistant-window"),
+                "{id}: komut paleti şeffaflık kuralı yok"
             );
         }
     }

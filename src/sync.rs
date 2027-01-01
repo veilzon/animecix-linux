@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::api::{Episode as DesktopEpisode, HistoryEntry, MarathonItem, State, Title};
 
 const DEFAULT_PORT: u16 = 47821;
-const SYNC_PROTOCOL_VERSION: u64 = 2;
+const SYNC_PROTOCOL_VERSION: u64 = 3;
 
 /// Zaman damgası birimini ms'e normalize eder (bozuk saniye/mikrosaniye
 /// kayıtlarını ve eski mobil sürümlerin ms olarak yazdığı alanları düzeltir).
@@ -399,16 +399,71 @@ pub struct LibraryPayload {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PhonePlaying {
+    #[serde(default)]
+    pub title_id: u64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub season: u64,
+    #[serde(default)]
+    pub episode: u64,
+    #[serde(default)]
+    pub episode_name: String,
+    #[serde(default)]
+    pub is_movie: bool,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub position_ms: u64,
+    #[serde(default)]
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncSnapshot {
     pub watch: WatchPayload,
     pub library: LibraryPayload,
+    #[serde(default)]
+    pub playing: Option<PhonePlaying>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct StoredDaemon {
     desktop: SyncSnapshot,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct StoredPhonePlaying {
+    playing: Option<PhonePlaying>,
+    updated_at: u64,
+}
+
+fn phone_activity_path() -> PathBuf {
+    sync_dir().join("phone_activity.json")
+}
+
+fn save_phone_activity(stored: &StoredPhonePlaying) -> Result<(), String> {
+    let dir = sync_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("eşitleme klasörü: {e}"))?;
+    crate::follow_store::write_json_atomic(&phone_activity_path(), stored)
+        .map_err(|e| format!("telefon oynatımı kaydedilemedi: {e}"))
+}
+
+/// Telefondan gelen güncel oynatım bilgisini döndürür; 15 saniyeden eskiyse yok sayar.
+pub fn recent_phone_activity() -> Option<PhonePlaying> {
+    let raw = std::fs::read_to_string(phone_activity_path()).ok()?;
+    let stored: StoredPhonePlaying = serde_json::from_str(&raw).ok()?;
+    if stored.updated_at == 0 || now_ms().saturating_sub(stored.updated_at) > 15_000 {
+        return None;
+    }
+    stored
+        .playing
+        .filter(|p| !p.title.trim().is_empty() && p.episode > 0)
 }
 
 fn watch_key(e: &WatchSyncEntry) -> (u64, u64, u64) {
@@ -1190,6 +1245,10 @@ pub fn handle_sync_payload(incoming: &SyncSnapshot) -> Result<SyncSnapshot, Stri
     let prev = load_stored_daemon();
     let state = load_state_file();
     let now = now_ms();
+    let _ = save_phone_activity(&StoredPhonePlaying {
+        playing: incoming.playing.clone(),
+        updated_at: now,
+    });
     let desktop_current = build_desktop_snapshot(&state, &prev.desktop, now);
     let merged = merge_snapshots(&desktop_current, incoming);
     let mut new_state = state;
@@ -1376,8 +1435,19 @@ mod tests {
     }
 
     #[test]
+    fn phone_playing_payload_parses() {
+        let raw = r#"{"titleId":7,"title":"Frieren","season":1,"episode":5,"episodeName":"Bölüm 5","isMovie":false,"image":"https://example.com/a.jpg"}"#;
+        let p: PhonePlaying = serde_json::from_str(raw).expect("phone playing");
+        assert_eq!(p.title, "Frieren");
+        assert_eq!(p.episode, 5);
+        assert!(!p.is_movie);
+        assert_eq!(p.image.as_deref(), Some("https://example.com/a.jpg"));
+    }
+
+    #[test]
     fn merge_prefers_newer_and_respects_tombstones() {
         let a = SyncSnapshot {
+            playing: None,
             watch: WatchPayload {
                 entries: vec![WatchSyncEntry {
                     title_id: 1,
@@ -1413,6 +1483,7 @@ mod tests {
             },
         };
         let b = SyncSnapshot {
+            playing: None,
             watch: WatchPayload {
                 entries: vec![WatchSyncEntry {
                     title_id: 1,
@@ -1460,6 +1531,7 @@ mod tests {
     fn apply_snapshot_updates_desktop_state() {
         let mut st = State::default();
         let snap = SyncSnapshot {
+            playing: None,
             watch: WatchPayload {
                 entries: vec![WatchSyncEntry {
                     title_id: 7,

@@ -1,5 +1,5 @@
 Name:           animecix
-Version:        1.5.0.0025
+Version:        1.5.0.0026
 Release:        1%{?dist}
 Summary:        Türkçe anime, dizi ve film izleme istemcisi
 License:        MIT
@@ -123,6 +123,11 @@ fi
 %{_datadir}/animecix
 
 %changelog
+* Tue Dec 29 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0026-1
+- AnimeciX 1.5.0.0026 paketi
+- Android cok baglantili indirme, intro/outro atlama ve sarki karti
+- Canli ilerleme cubugu ve telefondan Discord paylasimi
+
 * Sun Dec 27 2026 veilzon <veilzon@users.noreply.github.com> - 1.5.0.0025-1
 - AnimeciX 1.5.0.0025 paketi
 - Android uygulamasi ve QR ile telefon esitleme

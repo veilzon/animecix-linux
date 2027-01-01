@@ -1,3 +1,18 @@
+# Changelog — v1.5.0.0026
+
+- **Komut asistanı (masaüstü):** Ctrl+K ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları; yanıtlar kelime kelime akar, silme/toplu indirme/ayar değişiklikleri onay ister. Ayarlar > AI Asistanı bölümünden OpenCode Go anahtarı girilir.
+- **Android'de çok bağlantılı indirme:** İndirmeler artık birden fazla bağlantıyla hızlanıyor; Ayarlar > İndirmeler bölümünden 1–16 arasında bağlantı sayısı seçilebilir.
+- **İntro/outro atlama ve şarkı kartı:** Android oynatıcıda da masaüstündeki gibi "İntroyu Atla / Outro'yu Atla" düğmesi ve açılış/kapanış şarkı kartı var; kontroller gizlenince onlar da gizleniyor.
+- **Kaynak seçimi:** Android'de bölüm kartına tıklayınca skeleton ile yüklenen fansub listesinden kaynak seçiliyor; indirme başlatırken de kaynak seçilebiliyor.
+- **İndirilen bölüm sorusu:** Bir bölüm indirilmişse, açmadan önce indirilen dosyadan mı yoksa internetten mi oynatılacağı soruluyor.
+- **Yüklenen kısım:** Oynatıcıdaki ilerleme çubuğunda bölümün yüklenen kısmı artık Android'de de görünüyor.
+- **Bölüm kapakları:** Android'de kapak fotoğrafı olmayan bölümlerin kapağı artık otomatik yükleniyor; her bölüm kendi görüntüsüyle listeleniyor.
+- **Çevrimdışı atlama verisi:** İndirilen bölümlerde intro/outro ve açılış/kapanış şarkı bilgisi artık Android'de de indirmeyle birlikte saklanıyor; toplu indirmelerde tüm bölümler kapsanıyor ve atlama aralıkları dosyanın kendi bölümlerine göre doğrulanıyor.
+- **Canlı ilerleme:** Masaüstü ve Android bölüm listelerinde izleme ilerlemesi oynatma sırasında canlı güncelleniyor.
+- **Telefondan Discord'da izleme:** Masaüstü açıkken telefonda izlenen bölüm masaüstü Discord Rich Presence'inde görünüyor.
+
+**Android APK:** [AnimeciX-1.5.0.0026-mobile.apk](https://github.com/veilzon/animecix-linux/releases/download/v1.5.0.0026/AnimeciX-1.5.0.0026-mobile.apk)
+
 # Changelog — v1.5.0.0025
 
 - **Android uygulaması:** AnimeciX artık telefonlarda; ana sayfa, keşfet, kitaplık, indirmeler ve yerleşik oynatıcı tek uygulamada.

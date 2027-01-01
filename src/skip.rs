@@ -354,6 +354,31 @@ pub fn fetch_plan_for_embeds_with_sources(
     None
 }
 
+/// Bölüm süresine göre bariz hatalı API aralıklarını eler: intro ilk %45'te,
+/// outro son %55'te olmalı. (Örn. 24 dk'lık bölümde 19:35 "intro" kaydı.)
+fn sanitize_api_plan(mut plan: SkipPlan, duration: f64) -> SkipPlan {
+    if !(duration > 60.0) {
+        return plan;
+    }
+    if plan
+        .times
+        .op_start
+        .is_some_and(|from| from > duration * 0.45)
+    {
+        plan.times.op_start = None;
+        plan.times.op_end = None;
+    }
+    if plan
+        .times
+        .ed_start
+        .is_some_and(|from| from < duration * 0.45)
+    {
+        plan.times.ed_start = None;
+        plan.times.ed_end = None;
+    }
+    plan
+}
+
 /// Tek bir tau meta için önbellek + resmi most-sought çözümü. Aynı slug
 /// birden çok kaynakta geçerse ikinci kez ağ isteği atılmaz.
 fn plan_from_meta(
@@ -370,14 +395,14 @@ fn plan_from_meta(
     seen.push(slug.clone());
     if let Some(cs) = client.skip_cache_get(&slug) {
         eprintln!("[SKIP-RESMI] (önbellek) slug={slug}");
-        let plan = SkipPlan::from_cached(&cs, "kasa (önbellek)");
+        let plan = sanitize_api_plan(SkipPlan::from_cached(&cs, "kasa (önbellek)"), meta.duration);
         if !plan.is_empty() {
             return Some(plan);
         }
     }
     match client.fetch_official_skip(meta, secret) {
         Ok(sm) => {
-            let plan = SkipPlan::from_official(&sm, label);
+            let plan = sanitize_api_plan(SkipPlan::from_official(&sm, label), meta.duration);
             if plan.is_empty() {
                 eprintln!("[SKIP-RESMI] (kaynak={label}) slug={slug} resmi boş (DB'de yok)");
                 return None;
@@ -610,6 +635,25 @@ mod tests {
             (p.times.ed_start, p.times.ed_end),
             (Some(1329.0), Some(1420.0))
         );
+    }
+
+    #[test]
+    fn implausible_api_times_are_dropped_by_duration() {
+        let plan = SkipPlan {
+            times: SkipTimes {
+                op_start: Some(1175.0),
+                op_end: Some(1262.0),
+                ed_start: None,
+                ed_end: None,
+            },
+            music_op: None,
+            music_ed: None,
+            song_url: None,
+            source: "kasa".into(),
+        };
+        let p = sanitize_api_plan(plan, 1470.0);
+        assert!(p.times.op_start.is_none() && p.times.op_end.is_none());
+        assert!(p.is_empty());
     }
 
     #[test]

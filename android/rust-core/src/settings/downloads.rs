@@ -22,6 +22,16 @@ pub fn groups() -> Vec<GroupSpec> {
                     ("480p", "480p"),
                 ],
             ),
+            SettingSpec::slider(
+                "download_connections",
+                "İndirme Bağlantıları",
+                "Aynı anda kullanılacak en fazla bağlantı",
+                4.0,
+                1.0,
+                16.0,
+                1.0,
+                None,
+            ),
         ],
     )]
 }

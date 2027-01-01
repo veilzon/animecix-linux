@@ -33,6 +33,7 @@ pub struct PlayerHost {
     pub ops: OperationStack,
     pub discord: DiscordRpc,
     pub progress: Rc<RefCell<HashMap<String, (f64, f64)>>>,
+    pub progress_bars: Rc<RefCell<HashMap<String, crate::app::EpisodeBar>>>,
     pub on_back: Rc<dyn Fn()>,
     pub on_play_episode: Rc<dyn Fn(Episode)>,
     pub on_select_fansub: Rc<dyn Fn(api::FansubInfo)>,
@@ -206,6 +207,103 @@ impl EmbeddedPlayer {
     pub fn set_room_guest(&self, guest: bool) {
         let s = self.state.borrow();
         set_player_guest_lock(&s, guest);
+    }
+
+    /// Komut asistanı için anlık oynatma özeti.
+    pub fn assistant_snapshot(&self) -> crate::assistant::PlaybackSnapshot {
+        let s = self.state.borrow();
+        let mut song = None;
+        if let Some(p) = s.plan.as_ref() {
+            let parts: Vec<&str> = [p.music_op.as_deref(), p.music_ed.as_deref()]
+                .into_iter()
+                .flatten()
+                .filter(|x| !x.trim().is_empty())
+                .collect();
+            if !parts.is_empty() {
+                song = Some(parts.join(" / "));
+            }
+        }
+        if let Some(p) = s.player.as_ref() {
+            crate::assistant::PlaybackSnapshot {
+                title: s.title.name.clone(),
+                season: s.ep.season,
+                episode: s.ep.episode,
+                paused: p.paused(),
+                position: p.pos(),
+                duration: p.dur(),
+                volume: p.volume(),
+                muted: p.muted(),
+                song,
+            }
+        } else {
+            crate::assistant::PlaybackSnapshot {
+                title: s.title.name.clone(),
+                season: s.ep.season,
+                episode: s.ep.episode,
+                paused: true,
+                position: 0.0,
+                duration: 0.0,
+                volume: 0.0,
+                muted: false,
+                song,
+            }
+        }
+    }
+
+    /// Komut asistanı oynatma kontrolleri.
+    pub fn assistant_pause(&self, pause: bool) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.set_pause(pause);
+            }
+        }
+    }
+
+    pub fn assistant_seek_rel(&self, secs: f64) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.seek_rel(secs);
+            }
+        }
+    }
+
+    pub fn assistant_seek_abs(&self, secs: f64) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.seek_abs(secs.max(0.0));
+            }
+        }
+    }
+
+    pub fn assistant_set_volume(&self, volume: f64) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.set_volume(volume.clamp(0.0, 100.0));
+                p.set_mute(false);
+            }
+        }
+    }
+
+    pub fn assistant_set_mute(&self, mute: bool) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.set_mute(mute);
+            }
+        }
+    }
+
+    pub fn assistant_toggle_mute(&self) {
+        if let Ok(s) = self.state.try_borrow() {
+            if let Some(p) = s.player.as_ref() {
+                p.set_mute(!p.muted());
+            }
+        }
+    }
+
+    pub fn assistant_set_fullscreen(&self, on: Option<bool>) {
+        let st = self.state.clone();
+        let want = on.unwrap_or_else(|| !st.borrow().window.is_fullscreen());
+        set_fullscreen(&st, want);
     }
 
     /// Oda durumunu oyuncu üst barındaki kişiler ikonuna yansıtır.
@@ -1100,6 +1198,15 @@ pub fn build(
 
     // İlk kaynak, GLArea realize olup render context kurulduktan sonra
     // connect_realize içinde yüklenir (libmpv render API sözleşmesi).
+    let progress_ctx = {
+        let s = state.borrow();
+        episodes::ProgressSource {
+            title_id: s.title.id,
+            progress: s.host.progress.clone(),
+            progress_bars: s.host.progress_bars.clone(),
+            client: s.host.client.clone(),
+        }
+    };
     episodes::render(
         &drawer,
         &initial_episodes,
@@ -1107,6 +1214,7 @@ pub fn build(
         req.ep.episode,
         req.title.runtime,
         req.title.is_movie(),
+        &progress_ctx,
         &on_play_episode,
     );
 
@@ -2133,7 +2241,7 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
         updated
     };
     if episodes_updated {
-        let (drawer, eps, season, episode, runtime, is_movie) = {
+        let (drawer, eps, season, episode, runtime, is_movie, progress_ctx) = {
             let s = match st.try_borrow() {
                 Ok(s) => s,
                 Err(_) => return,
@@ -2145,6 +2253,12 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
                 s.ep.episode,
                 s.title.runtime,
                 s.title.is_movie(),
+                episodes::ProgressSource {
+                    title_id: s.title.id,
+                    progress: s.host.progress.clone(),
+                    progress_bars: s.host.progress_bars.clone(),
+                    client: s.host.client.clone(),
+                },
             )
         };
         let weak = Rc::downgrade(st);
@@ -2158,7 +2272,16 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
             drop(s);
             cb(ep);
         });
-        episodes::render(&drawer, &eps, season, episode, runtime, is_movie, &cb);
+        episodes::render(
+            &drawer,
+            &eps,
+            season,
+            episode,
+            runtime,
+            is_movie,
+            &progress_ctx,
+            &cb,
+        );
     }
 
     // Embed çözümleme sonucu geldi mi?
@@ -2426,6 +2549,29 @@ fn tick(st: &Rc<RefCell<PlayerState>>, _start_volume: f64) {
                             s.host.client.set_preferred_host(s.title.id, hint);
                             s.host_saved = true;
                         }
+                    }
+                }
+            }
+            if let Some(entry) = s.host.progress_bars.borrow().get(&s.progress_key) {
+                let already_watched = *entry.watched.borrow();
+                if already_watched || s.watched_marked {
+                    if !already_watched {
+                        *entry.watched.borrow_mut() = true;
+                    }
+                    entry.bar.set_fraction(1.0);
+                    entry.bar.set_visible(true);
+                    entry.label.set_text("İzlendi");
+                    entry.label.set_visible(true);
+                } else {
+                    let (fraction, text) = crate::app::episode_bar_display(false, pos, dur);
+                    entry.bar.set_fraction(fraction);
+                    if let Some(text) = text {
+                        entry.bar.set_visible(true);
+                        entry.label.set_text(&text);
+                        entry.label.set_visible(true);
+                    } else {
+                        entry.bar.set_visible(false);
+                        entry.label.set_visible(false);
                     }
                 }
             }

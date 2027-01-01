@@ -43,10 +43,11 @@ fn group(title: &str, items: Vec<String>) -> String {
 }
 
 /// Yardım penceresinin arayüz tanımı.
-fn ui_xml(search: &str, quick_search: &str, quick_enabled: bool) -> String {
+fn ui_xml(search: &str, quick_search: &str, quick_enabled: bool, assistant: &str) -> String {
     let groups = vec![group(
         "Genel",
         vec![
+            item(&accel(assistant), "Komutu aç"),
             item(&accel(search), "Aramayı aç"),
             item("F11", "Tam ekran"),
             item("Escape", "Kapat / tam ekrandan çık"),
@@ -99,9 +100,15 @@ pub fn present(
     search_shortcut: &str,
     quick_search: &str,
     quick_enabled: bool,
+    assistant_shortcut: &str,
 ) {
     let builder = gtk::Builder::new();
-    if let Err(e) = builder.add_from_string(&ui_xml(search_shortcut, quick_search, quick_enabled)) {
+    if let Err(e) = builder.add_from_string(&ui_xml(
+        search_shortcut,
+        quick_search,
+        quick_enabled,
+        assistant_shortcut,
+    )) {
         eprintln!("[KISAYOL] pencere kurulamadı: {e}");
         return;
     }
@@ -127,8 +134,8 @@ mod tests {
 
     #[test]
     fn xml_includes_settings_rows() {
-        let with = ui_xml("F2", "Ctrl+F", true);
-        assert!(!with.contains("Komut paleti"), "palet kalktı");
+        let with = ui_xml("F2", "Ctrl+F", true, "Ctrl+K");
+        assert!(with.contains("Komutu aç"));
         assert!(with.contains("Aramayı aç"));
         assert!(with.contains("Tam ekran"));
         assert!(with.contains("Bölüm listesinde ara"));
@@ -141,7 +148,7 @@ mod tests {
         assert!(with.contains("Sesi azalt"));
         assert!(with.contains("&lt;shift&gt;m"));
 
-        let without = ui_xml("Ctrl+S", "/", false);
+        let without = ui_xml("Ctrl+S", "/", false, "Ctrl+K");
         assert!(
             !without.contains("Bölüm listesinde ara"),
             "arama satırı gizlenmeli"
@@ -151,7 +158,7 @@ mod tests {
 
     #[test]
     fn xml_escapes_setting_values() {
-        let x = ui_xml("<b>&x", "/", true);
+        let x = ui_xml("<b>&x", "/", true, "F4");
         assert!(!x.contains("<b>"), "ham etiket kaçınılmalı");
         assert!(x.contains("&lt;b&gt;&amp;x"));
     }

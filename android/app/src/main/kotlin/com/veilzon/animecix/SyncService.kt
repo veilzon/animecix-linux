@@ -28,14 +28,27 @@ import kotlinx.coroutines.withContext
 class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private var foregroundOk = false
+    @Volatile private var lastNotificationText = ""
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForegroundCompat(buildNotification("Eşitleme hazır"))
+        foregroundOk =
+            runCatching {
+                    startForegroundCompat(buildNotification("Eşitleme hazır"))
+                }
+                .isSuccess
+        if (!foregroundOk) {
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!foregroundOk) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         SyncStore.init(applicationContext)
         WatchStore.init(applicationContext)
         LibraryStore.init(applicationContext)
@@ -58,9 +71,12 @@ class SyncService : Service() {
                         val text =
                             if (ok) "Bağlı • ${SyncStore.name()}"
                             else "Bağlantı bekleniyor • ${SyncStore.name()}"
-                        manager?.notify(NOTIFICATION_ID, buildNotification(text))
+                        if (text != lastNotificationText) {
+                            lastNotificationText = text
+                            manager?.notify(NOTIFICATION_ID, buildNotification(text))
+                        }
                     }
-                    delay(2000L)
+                    delay(1000L)
                 }
                 if (!SyncStore.isPaired()) stopSelf()
             }

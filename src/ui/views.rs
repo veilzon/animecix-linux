@@ -697,6 +697,80 @@ impl SettingsView {
         search_group.add(&search_sc_row);
         root.append(&search_group);
 
+        let assistant_group = adw::PreferencesGroup::new();
+        assistant_group.set_title("AI Asistanı");
+        let (assistant_sw_row, assistant_sw) = crate::ui::components::switch_row(
+            "Asistan",
+            "Komut paletini etkinleştir (Ctrl+K)",
+            settings.assistant_enabled,
+        );
+        assistant_group.add(&assistant_sw_row);
+        let assistant_key_row = adw::ActionRow::new();
+        assistant_key_row.set_title("OpenCode Go API Anahtarı");
+        assistant_key_row.set_subtitle("Cihazda saklanır, günlüklere yazılmaz");
+        let assistant_key_entry = gtk::PasswordEntry::new();
+        assistant_key_entry.set_placeholder_text(Some("API anahtarı"));
+        assistant_key_entry.set_text(&settings.assistant_api_key);
+        assistant_key_entry.set_width_chars(22);
+        assistant_key_row.add_suffix(&assistant_key_entry);
+        assistant_group.add(&assistant_key_row);
+        let assistant_sc_row = adw::ComboRow::new();
+        assistant_sc_row.set_title("Komut Kısayolu");
+        assistant_sc_row.set_subtitle("Ana ekranda komut paletini açacak klavye kısayolu");
+        let assistant_sc_model = gtk::StringList::new(crate::assistant::SHORTCUTS);
+        assistant_sc_row.set_model(Some(&assistant_sc_model));
+        let current_asc = crate::assistant::SHORTCUTS
+            .iter()
+            .position(|&s| s == settings.assistant_shortcut)
+            .unwrap_or(0);
+        assistant_sc_row.set_selected(current_asc as u32);
+        assistant_group.add(&assistant_sc_row);
+        let assistant_test_row = adw::ActionRow::new();
+        assistant_test_row.set_title("Bağlantı Testi");
+        let assistant_test_btn = gtk::Button::with_label("Test et");
+        assistant_test_btn.add_css_class("pill");
+        let assistant_test_status = gtk::Label::new(None);
+        assistant_test_status.add_css_class("dim-label");
+        assistant_test_row.add_suffix(&assistant_test_status);
+        assistant_test_row.add_suffix(&assistant_test_btn);
+        assistant_group.add(&assistant_test_row);
+        root.append(&assistant_group);
+
+        {
+            let key_entry = assistant_key_entry.clone();
+            let status = assistant_test_status.clone();
+            assistant_test_btn.connect_clicked(move |_| {
+                let key = key_entry.text().to_string();
+                if key.trim().is_empty() {
+                    status.set_text("API anahtarı gerekli");
+                    return;
+                }
+                status.set_text("Test ediliyor…");
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(crate::assistant::test_connection(&key));
+                });
+                let status_c = status.clone();
+                glib::timeout_add_local(std::time::Duration::from_millis(40), move || {
+                    match rx.try_recv() {
+                        Ok(Ok(msg)) => {
+                            status_c.set_text(&msg);
+                            glib::ControlFlow::Break
+                        }
+                        Ok(Err(e)) => {
+                            status_c.set_text(&e);
+                            glib::ControlFlow::Break
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            status_c.set_text("İstek başarısız");
+                            glib::ControlFlow::Break
+                        }
+                    }
+                });
+            });
+        }
+
         let view_group = adw::PreferencesGroup::new();
         view_group.set_title("Görünüm");
 
@@ -1296,6 +1370,9 @@ impl SettingsView {
             let st_r = search_toggle.clone();
             let sc_r = shortcut_row.clone();
             let ssc_r = search_sc_row.clone();
+            let asst_sw_r = assistant_sw.clone();
+            let asst_key_r = assistant_key_entry.clone();
+            let asst_sc_r = assistant_sc_row.clone();
             let scale_spin_c = scale_spin.clone();
             let nf_r = news_font_row.clone();
             let theme_r = theme_row.clone();
@@ -1344,6 +1421,13 @@ impl SettingsView {
                     1 => "F2".into(),
                     2 => "/".into(),
                     _ => "Ctrl+S".into(),
+                };
+                updated.assistant_enabled = asst_sw_r.is_active();
+                updated.assistant_api_key = asst_key_r.text().trim().to_string();
+                updated.assistant_shortcut = match asst_sc_r.selected() {
+                    1 => "Ctrl+Shift+K".into(),
+                    2 => "F4".into(),
+                    _ => "Ctrl+K".into(),
                 };
                 updated.ui_scale = (scale_spin_c.value() / 100.0).clamp(1.0, 1.25) as f32;
                 updated.news_font_size = crate::api::NEWS_FONT_OPTIONS
@@ -1430,6 +1514,12 @@ impl SettingsView {
         shortcut_row.connect_selected_notify(move |_| sa2());
         let sa3 = save_all.clone();
         search_sc_row.connect_selected_notify(move |_| sa3());
+        let sa_asst_sw = save_all.clone();
+        assistant_sw.connect_active_notify(move |_| sa_asst_sw());
+        let sa_asst_key = save_all.clone();
+        assistant_key_entry.connect_changed(move |_| sa_asst_key());
+        let sa_asst_sc = save_all.clone();
+        assistant_sc_row.connect_selected_notify(move |_| sa_asst_sc());
         let sa_scale = save_all.clone();
         scale_spin.connect_value_changed(move |_| sa_scale());
         let sa_nf = save_all.clone();

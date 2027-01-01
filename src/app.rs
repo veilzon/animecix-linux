@@ -13,6 +13,7 @@ use crate::ui::operation_stack::{OperationStack, OperationState};
 use crate::ui::views;
 use crate::watch_party::types::{ContentKind, RoomContent};
 
+mod assistant;
 mod pages;
 mod playback;
 pub(crate) mod player;
@@ -146,6 +147,7 @@ pub enum Msg {
     },
 }
 
+#[derive(Clone)]
 pub(crate) struct EpisodeBar {
     pub bar: gtk::ProgressBar,
     pub label: gtk::Label,
@@ -273,6 +275,11 @@ pub struct App {
     pub server_history: Rc<RefCell<Vec<crate::api::ServerEntry>>>,
     /// Arayüz ölçeği CSS sağlayıcısı (sürekli 100-125 değeri; kalıcı).
     pub scale_css: gtk::CssProvider,
+    /// AI komut paleti ve istek nesli.
+    pub assistant_palette: Rc<RefCell<Option<Rc<crate::ui::assistant::Palette>>>>,
+    pub assistant_gen: Rc<Cell<u64>>,
+    pub assistant_cancel: Rc<RefCell<Option<Arc<std::sync::atomic::AtomicBool>>>>,
+    pub assistant_btn: gtk::Button,
 }
 
 /// Spotlight seçimi (saf): havuzdan slot_count başlık. Şimdilik karıştır +
@@ -609,6 +616,12 @@ impl App {
         back_btn.set_visible(false);
         header.pack_start(&back_btn);
 
+        let assistant_btn = gtk::Button::with_label("Komut");
+        assistant_btn.add_css_class("flat");
+        assistant_btn.add_css_class("pill");
+        assistant_btn.set_tooltip_text(Some("Komut (Ctrl+K)"));
+        header.pack_end(&assistant_btn);
+
         // Sayfalar butonu App::new sonunda (goto kablosu Rc gerektirir) eklenir.
 
         let main_stack = gtk::Stack::new();
@@ -761,6 +774,10 @@ impl App {
             discover: Rc::new(RefCell::new(None)),
             server_history: Rc::new(RefCell::new(Vec::new())),
             scale_css: Self::make_scale_css(),
+            assistant_palette: Rc::new(RefCell::new(None)),
+            assistant_gen: Rc::new(Cell::new(0)),
+            assistant_cancel: Rc::new(RefCell::new(None)),
+            assistant_btn,
         });
         *app_inst.self_weak.borrow_mut() = Some(Rc::downgrade(&app_inst));
         {
@@ -814,6 +831,7 @@ impl App {
                             &s.search_shortcut,
                             &s.quick_search_shortcut,
                             s.quick_search_enabled,
+                            &s.assistant_shortcut,
                         );
                     });
                 } else {
@@ -1131,6 +1149,10 @@ impl App {
             discover: self.discover.clone(),
             server_history: self.server_history.clone(),
             scale_css: self.scale_css.clone(),
+            assistant_palette: self.assistant_palette.clone(),
+            assistant_gen: self.assistant_gen.clone(),
+            assistant_cancel: self.assistant_cancel.clone(),
+            assistant_btn: self.assistant_btn.clone(),
         })
     }
 
@@ -1154,6 +1176,13 @@ impl App {
         });
 
         {
+            let this_ab = self.clone_ref();
+            self.assistant_btn.connect_clicked(move |_| {
+                this_ab.open_assistant_palette();
+            });
+        }
+
+        {
             let this = self.clone_ref();
             let settings = self.settings.clone();
             let window_c = self.window.clone();
@@ -1169,7 +1198,14 @@ impl App {
                         &s.search_shortcut,
                         &s.quick_search_shortcut,
                         s.quick_search_enabled,
+                        &s.assistant_shortcut,
                     );
+                    return glib::Propagation::Stop;
+                }
+                let assistant_sc = settings.borrow().assistant_shortcut.clone();
+                let is_shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+                if crate::assistant::shortcut_matches(&assistant_sc, &key_name, is_ctrl, is_shift) {
+                    this.open_assistant_palette();
                     return glib::Propagation::Stop;
                 }
                 let sc = settings.borrow().search_shortcut.clone();
@@ -1770,6 +1806,7 @@ impl App {
                     &s.search_shortcut,
                     &s.quick_search_shortcut,
                     s.quick_search_enabled,
+                    &s.assistant_shortcut,
                 );
             }
             Page::Search => {
@@ -4413,20 +4450,13 @@ impl App {
                 // VeilzonSubs MKV'sinde chapter'lar dosyada olduğu için gerek yok.
                 let backfill: Vec<_> = recs
                     .iter()
-                    .filter(|r| {
-                        r.skip.is_none()
-                            && !r.fansub.eq_ignore_ascii_case("VeilzonSubs")
-                            && r.title_id != 0
-                    })
-                    .take(4)
+                    .filter(|r| r.skip.is_none() && r.title_id != 0)
                     .cloned()
                     .collect();
                 for rec in recs {
                     self.dl_manager.enqueue(rec, quiet);
                 }
-                for rec in backfill {
-                    self.backfill_download_skip(rec);
-                }
+                self.backfill_download_skips(backfill);
                 // Sayaç yalnızca topluda; tekil indirmeler İndirilenler sayfasında görünür.
                 if !is_single && n > 0 {
                     self.ops.info(
@@ -4666,6 +4696,16 @@ impl App {
             }
             glib::ControlFlow::Continue
         });
+        let weak_presence = self.self_weak.borrow().clone();
+        if let Some(weak_presence) = weak_presence {
+            glib::timeout_add_local(std::time::Duration::from_secs(1), move || {
+                if let Some(app) = weak_presence.upgrade() {
+                    app.apply_phone_progress();
+                    app.sync_discord_presence();
+                }
+                glib::ControlFlow::Continue
+            });
+        }
     }
 
     fn pump_room(&self) {
@@ -4810,6 +4850,39 @@ impl App {
         self.refresh_room_sidebar();
     }
 
+    /// Telefondan eşitlenen güncel ilerlemeyi bölüm listesi çubuklarına yansıtır.
+    fn apply_phone_progress(&self) {
+        let Some(p) = crate::sync::recent_phone_activity() else {
+            return;
+        };
+        if p.title_id == 0 || p.season == 0 || p.episode == 0 || p.duration_ms == 0 {
+            return;
+        }
+        let key = format!("{}:{}:{}", p.title_id, p.season, p.episode);
+        let pos = p.position_ms as f64 / 1000.0;
+        let dur = p.duration_ms as f64 / 1000.0;
+        self.progress.borrow_mut().insert(key.clone(), (pos, dur));
+        let Some(entry) = self.progress_bars.borrow().get(&key).cloned() else {
+            return;
+        };
+        let already = *entry.watched.borrow();
+        let (fraction, text) = crate::app::episode_bar_display(false, pos, dur);
+        if already || fraction >= 0.9 {
+            if !already {
+                *entry.watched.borrow_mut() = true;
+            }
+            entry.bar.set_fraction(1.0);
+            entry.bar.set_visible(true);
+            entry.label.set_text("İzlendi");
+            entry.label.set_visible(true);
+        } else if let Some(text) = text {
+            entry.bar.set_fraction(fraction);
+            entry.bar.set_visible(true);
+            entry.label.set_text(&text);
+            entry.label.set_visible(true);
+        }
+    }
+
     fn sync_discord_presence(&self) {
         let room = self.room.borrow();
         let page = self.page_history.borrow().last().cloned();
@@ -4846,7 +4919,22 @@ impl App {
                 activity = activity.with_room_presence(party, room.discord_join_secret());
                 Some(activity)
             }
-            _ => None,
+            _ => crate::sync::recent_phone_activity().map(|p| {
+                let state = crate::discord_rpc::episode_state(
+                    p.season,
+                    p.episode,
+                    &p.episode_name,
+                    p.is_movie,
+                );
+                crate::discord_rpc::Activity::from_playback(
+                    &p.title,
+                    &state,
+                    0.0,
+                    0.0,
+                    false,
+                    p.image.as_deref(),
+                )
+            }),
         };
 
         if let Some(activity) = activity {
@@ -5611,26 +5699,31 @@ impl App {
 
     /// Chapter içermeyen indirmeler için skip planını arka planda çekip
     /// kaydeder; indirme/oynatma kritik yolunu bloklamaz.
-    fn backfill_download_skip(&self, rec: crate::download::DownloadRecord) {
-        if rec.skip.is_some() || rec.title_id == 0 {
+    fn backfill_download_skips(&self, recs: Vec<crate::download::DownloadRecord>) {
+        let pending: Vec<(String, u64, u64, u64)> = recs
+            .into_iter()
+            .filter(|r| r.skip.is_none() && r.title_id != 0)
+            .map(|r| (r.id, r.title_id, r.season, r.episode))
+            .collect();
+        if pending.is_empty() {
             return;
         }
         let client = self.client.clone();
         let manager = self.dl_manager.clone();
         let secret = self.settings.borrow().official_skip_secret.clone();
-        let id = rec.id;
-        let (title_id, season, episode) = (rec.title_id, rec.season, rec.episode);
         std::thread::spawn(move || {
-            if let Some(plan) = crate::skip::fetch_plan_for_embeds(
-                &client,
-                title_id,
-                season,
-                episode,
-                &[],
-                &[],
-                &secret,
-            ) {
-                manager.set_skip(&id, plan);
+            for (id, title_id, season, episode) in pending {
+                if let Some(plan) = crate::skip::fetch_plan_for_embeds(
+                    &client,
+                    title_id,
+                    season,
+                    episode,
+                    &[],
+                    &[],
+                    &secret,
+                ) {
+                    manager.set_skip(&id, plan);
+                }
             }
         });
     }
@@ -6127,6 +6220,23 @@ fn should_show_changelog(current: &str, seen: &str, preview: bool) -> bool {
 /// Sürüm yenilik maddeleri (bilinmeyen sürüm → None, sessiz geçilir).
 /// Kaynak: CHANGELOG.md (sürüm başlığı altındaki düz liste).
 fn changelog_items(v: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    if v == "1.5.0.0026" {
+        return Some((
+            "Yenilikler (v1.5.0.0026)",
+            vec![
+                "Komut asistanı (masaüstü): Ctrl+K ile doğal dille bölüm açma, arama, indirme, oynatma ve ayar komutları; yanıtlar kelime kelime akar, silme/toplu indirme/ayar değişiklikleri onay ister. Ayarlar > AI Asistanı bölümünden OpenCode Go anahtarı girilir.",
+                "Çok bağlantılı indirme: Android'de indirmeler birden fazla bağlantıyla hızlanıyor; Ayarlar'dan 1–16 arasında bağlantı sayısı seçilebilir.",
+                "İntro/outro atlama ve şarkı kartı: Android oynatıcıda da İntroyu Atla / Outro'yu Atla düğmesi ve açılış/kapanış şarkı kartı var; kontroller gizlenince onlar da gizleniyor.",
+                "Kaynak seçimi: Android'de bölüm kartına tıklayınca skeleton ile yüklenen fansub listesinden kaynak seçiliyor; indirme başlatırken de kaynak seçilebiliyor.",
+                "İndirilen bölüm sorusu: Bir bölüm indirilmişse, açmadan önce indirilen dosyadan mı yoksa internetten mi oynatılacağı soruluyor.",
+                "Yüklenen kısım: Oynatıcıdaki ilerleme çubuğunda bölümün yüklenen kısmı artık Android'de de görünüyor.",
+                "Bölüm kapakları: Android'de kapak fotoğrafı olmayan bölümlerin kapağı artık otomatik yükleniyor; her bölüm kendi görüntüsüyle listeleniyor.",
+                "Çevrimdışı atlama verisi: İndirilen bölümlerde intro/outro ve açılış/kapanış şarkı bilgisi artık Android'de de indirmeyle birlikte saklanıyor; toplu indirmelerde tüm bölümler kapsanıyor ve atlama aralıkları dosyanın kendi bölümlerine göre doğrulanıyor.",
+                "Canlı ilerleme: Masaüstü ve Android bölüm listelerinde izleme ilerlemesi oynatma sırasında canlı güncelleniyor.",
+                "Telefondan Discord'da izleme: Masaüstü açıkken telefonda izlenen bölüm masaüstü Discord Rich Presence'inde görünüyor.",
+            ],
+        ));
+    }
     if v == "1.5.0.0025" {
         return Some((
             "Yenilikler (v1.5.0.0025)",

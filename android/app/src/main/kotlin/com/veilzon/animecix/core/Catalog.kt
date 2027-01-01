@@ -34,6 +34,19 @@ object NativeCore {
     ): String
 
     external fun resolveEmbedJson(embed: String, quality: String): String
+    external fun skipJson(
+        titleId: Long,
+        episode: Int,
+        season: Int,
+        isMovie: Boolean,
+        embed: String,
+    ): String
+    external fun episodeThumbnailJson(
+        titleId: Long,
+        episode: Int,
+        season: Int,
+        isMovie: Boolean,
+    ): String
     external fun calendarJson(): String
     external fun discoverJson(page: Int): String
     external fun settingsSchemaJson(): String
@@ -189,6 +202,20 @@ private fun envelope(raw: String?): Result<JSONObject> {
 private fun optStringOrNull(o: JSONObject, key: String): String? {
     if (!o.has(key) || o.isNull(key)) return null
     return o.optString(key, "").trim().ifEmpty { null }
+}
+
+private fun optThumbnailOrNull(o: JSONObject, key: String): String? {
+    val raw = optStringOrNull(o, key) ?: return null
+    val lower = raw.lowercase()
+    // animecix random kapak adresleri HTML döndürüyor; kapak yerine poster yedeği kullanılır.
+    if (lower.contains("animecix.com/random/") ||
+        lower.contains("animecix.tv/random/") ||
+        lower.contains("animecix.com/backgrounds/") ||
+        lower.contains("animecix.tv/backgrounds/")
+    ) {
+        return null
+    }
+    return raw
 }
 
 private fun optIntOrNull(o: JSONObject, key: String): Int? {
@@ -394,6 +421,42 @@ object CatalogRepository {
             }
         }
 
+    private fun parseSkipPlan(o: JSONObject): SkipPlan =
+        parseSkipPlanJson(o) ?: SkipPlan()
+
+    suspend fun skipPlan(
+        title: Title,
+        episode: Episode,
+        embed: String?,
+    ): Result<SkipPlan> =
+        withContext(Dispatchers.IO) {
+            fromCore({
+                NativeCore.skipJson(
+                    title.id,
+                    episode.episode,
+                    episode.season,
+                    title.isMovie,
+                    embed.orEmpty(),
+                )
+            }) { data -> parseSkipPlan(data) }
+        }
+
+    suspend fun episodeThumbnail(
+        title: Title,
+        season: Int,
+        episode: Int,
+    ): Result<String?> =
+        withContext(Dispatchers.IO) {
+            fromCore({
+                NativeCore.episodeThumbnailJson(
+                    title.id,
+                    episode,
+                    season,
+                    title.isMovie,
+                )
+            }) { data -> optStringOrNull(data, "thumbnail") }
+        }
+
     suspend fun discover(page: Int): Result<DiscoverPage> =
         withContext(Dispatchers.IO) {
             fromCore({ NativeCore.discoverJson(page.coerceAtLeast(1)) }) { data ->
@@ -455,7 +518,7 @@ object CatalogRepository {
                             season = season,
                             episode = ep,
                             name = o.optString("name", "Bölüm $ep"),
-                            thumbnail = optStringOrNull(o, "thumbnail"),
+                            thumbnail = optThumbnailOrNull(o, "thumbnail"),
                         )
                     )
                 }
