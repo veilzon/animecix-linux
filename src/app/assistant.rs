@@ -3,9 +3,10 @@
 use crate::api::{self, Episode, Title};
 use crate::app::{App, Page};
 use crate::assistant::{self, ToolCall};
-use crate::download::DownloadStatus;
+use crate::download::{DownloadRecord, DownloadStatus};
 use crate::ui::assistant::Palette;
 use glib::ControlFlow;
+use gtk::prelude::*;
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -98,6 +99,158 @@ fn pick_best_title(list: &[Title], query: &str) -> Option<Title> {
         })
         .or_else(|| list.first())
         .cloned()
+}
+
+fn resolve_title_blocking(
+    client: &api::Client,
+    current: Option<&Title>,
+    query: Option<&str>,
+) -> Result<Title, String> {
+    if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(t) = current.filter(|t| title_matches(&t.name, q)) {
+            return Ok(t.clone());
+        }
+        let list = client.search(q)?;
+        return pick_best_title(&list, q).ok_or_else(|| "Seri bulunamadı".to_string());
+    }
+    current.cloned().ok_or_else(|| "Hangi seri?".to_string())
+}
+
+fn library_action_blocking(
+    client: &api::Client,
+    current: Option<&Title>,
+    query: Option<&str>,
+    action: &str,
+) -> Result<Value, String> {
+    let title = resolve_title_blocking(client, current, query)?;
+    match action {
+        "marathon_add" => {
+            let already = client.is_in_marathon(title.id);
+            if !already {
+                client.toggle_marathon(&title);
+            }
+            Ok(json!({
+                "title": title.name,
+                "action": action,
+                "already_in_marathon": already
+            }))
+        }
+        "marathon_remove" => {
+            let was = client.is_in_marathon(title.id);
+            if was {
+                client.remove_from_marathon(title.id);
+            }
+            Ok(json!({
+                "title": title.name,
+                "action": action,
+                "removed": was
+            }))
+        }
+        "history_remove" => {
+            let had = client
+                .load_state()
+                .history
+                .iter()
+                .any(|h| h.title.id == title.id);
+            client.remove_history_items(&[title.id]);
+            Ok(json!({
+                "title": title.name,
+                "action": action,
+                "removed": had
+            }))
+        }
+        "mark_watched" => {
+            let enriched = client.enrich_title(&title);
+            let episodes = client.mark_title_watched(&enriched)?;
+            Ok(json!({
+                "title": title.name,
+                "action": action,
+                "episodes_marked": episodes
+            }))
+        }
+        "mark_unwatched" => {
+            client.mark_title_unwatched(title.id);
+            Ok(json!({
+                "title": title.name,
+                "action": action,
+                "cleared": true
+            }))
+        }
+        _ => Err("Bu kitaplık işlemi desteklenmiyor".to_string()),
+    }
+}
+
+fn open_with_xdg(target: &str) -> Result<(), String> {
+    if std::process::Command::new("xdg-open")
+        .arg(target)
+        .spawn()
+        .is_ok()
+    {
+        return Ok(());
+    }
+    std::process::Command::new("gio")
+        .arg("open")
+        .arg(target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Açılamadı: {e}"))
+}
+
+fn open_external_resolve_blocking(
+    client: &api::Client,
+    records: &[DownloadRecord],
+    current: Option<&Title>,
+    current_episode: Option<&(Title, Episode)>,
+    args: &Value,
+) -> Result<Value, String> {
+    let action = arg_str(args, "action").unwrap_or("");
+    let title = resolve_title_blocking(client, current, arg_str(args, "title"))?;
+    let same_as_current = current.map(|c| c.id == title.id).unwrap_or(false);
+    let mut season = arg_u64(args, "season");
+    let mut episode = arg_u64(args, "episode");
+    if same_as_current && (season.is_none() || episode.is_none()) {
+        if let Some((ct, ce)) = current_episode {
+            if ct.id == title.id {
+                if season.is_none() {
+                    season = Some(ce.season);
+                }
+                if episode.is_none() {
+                    episode = Some(ce.episode);
+                }
+            }
+        }
+    }
+    match action {
+        "open_browser" | "copy_link" => {
+            let url = crate::assistant_external::site_url(&title, season, episode);
+            Ok(json!({"action": action, "url": url}))
+        }
+        "open_download_folder" => {
+            let (Some(se), Some(ep)) = (season, episode) else {
+                return Err("Hangi bölüm? Sezon ve bölüm belirt".to_string());
+            };
+            let rec =
+                crate::local_playback::find_for_episode(records, title.id, &title.name, se, ep)
+                    .ok_or_else(|| "İndirilmiş dosya bulunamadı".to_string())?;
+            let folder = rec
+                .dest
+                .parent()
+                .map(|p| p.to_path_buf())
+                .ok_or_else(|| "Dosya klasörü bulunamadı".to_string())?;
+            let file = rec
+                .dest
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
+            Ok(json!({
+                "action": action,
+                "folder_path": folder.to_string_lossy(),
+                "file": file
+            }))
+        }
+        _ => Err("İşlem anlaşılamadı".to_string()),
+    }
 }
 
 struct AgentRun {
@@ -717,6 +870,160 @@ impl App {
                         }
                     }
                 });
+            }
+            "library" => {
+                let action = arg_str(&call.arguments, "action").unwrap_or("").to_string();
+                let title = arg_str(&call.arguments, "title").map(str::to_string);
+                let client = self.client.clone();
+                let current = self.assistant_current_title();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let res = library_action_blocking(
+                        &client,
+                        current.as_ref(),
+                        title.as_deref(),
+                        &action,
+                    );
+                    let _ = tx.send(res);
+                });
+                let this = self.clone_ref();
+                let run_c = run;
+                let mut done = Some(done);
+                glib::timeout_add_local(Duration::from_millis(30), move || {
+                    if !this.assistant_run_alive(&run_c) {
+                        return ControlFlow::Break;
+                    }
+                    match rx.try_recv() {
+                        Ok(res) => {
+                            if let Some(d) = done.take() {
+                                d(res);
+                            }
+                            ControlFlow::Break
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            if let Some(d) = done.take() {
+                                d(Err("İşlem başarısız".to_string()));
+                            }
+                            ControlFlow::Break
+                        }
+                    }
+                });
+            }
+            "screenshot" => {
+                let res = match self.player.borrow().as_ref() {
+                    Some(p) => p.assistant_screenshot(),
+                    None => Err("Oynatıcı açık değil".to_string()),
+                };
+                match res {
+                    Ok(path) => {
+                        let out = crate::assistant_external::screenshot_result(&path);
+                        self.ops.info(
+                            "Ekran görüntüsü alındı",
+                            out["file"].as_str().unwrap_or(""),
+                            Duration::from_secs(3),
+                        );
+                        done(Ok(out));
+                    }
+                    Err(e) => done(Err(e)),
+                }
+            }
+            "open_external" => {
+                let action = arg_str(&call.arguments, "action").unwrap_or("").to_string();
+                if action == "open_downloads_folder" {
+                    let dir = self.effective_download_dir();
+                    let res = open_with_xdg(&dir.to_string_lossy()).map(|_| {
+                        json!({
+                            "action": action,
+                            "opened": true,
+                            "folder": "İndirilenler"
+                        })
+                    });
+                    done(res);
+                } else {
+                    let client = self.client.clone();
+                    let args = call.arguments.clone();
+                    let current = self.assistant_current_title();
+                    let current_ep = self.assistant_current_episode();
+                    let records = self.dl_manager.snapshot();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let res = open_external_resolve_blocking(
+                            &client,
+                            &records,
+                            current.as_ref(),
+                            current_ep.as_ref(),
+                            &args,
+                        );
+                        let _ = tx.send(res);
+                    });
+                    let this = self.clone_ref();
+                    let run_c = run;
+                    let action_c = action.clone();
+                    let mut done = Some(done);
+                    glib::timeout_add_local(Duration::from_millis(30), move || {
+                        if !this.assistant_run_alive(&run_c) {
+                            return ControlFlow::Break;
+                        }
+                        match rx.try_recv() {
+                            Ok(Ok(val)) => {
+                                let result = match action_c.as_str() {
+                                    "open_browser" => {
+                                        let url = val["url"].as_str().unwrap_or("").to_string();
+                                        open_with_xdg(&url).map(|_| {
+                                            json!({
+                                                "action": action_c.clone(),
+                                                "url": url,
+                                                "opened": true
+                                            })
+                                        })
+                                    }
+                                    "copy_link" => {
+                                        let url = val["url"].as_str().unwrap_or("").to_string();
+                                        gtk::prelude::WidgetExt::display(&this.window)
+                                            .clipboard()
+                                            .set_text(&url);
+                                        Ok(json!({
+                                            "action": action_c.clone(),
+                                            "url": url,
+                                            "copied": true
+                                        }))
+                                    }
+                                    "open_download_folder" => {
+                                        let path =
+                                            val["folder_path"].as_str().unwrap_or("").to_string();
+                                        open_with_xdg(&path).map(|_| {
+                                            json!({
+                                                "action": action_c.clone(),
+                                                "folder": "İndirilenler",
+                                                "file": val["file"].clone(),
+                                                "opened": true
+                                            })
+                                        })
+                                    }
+                                    _ => Err("İşlem anlaşılamadı".to_string()),
+                                };
+                                if let Some(d) = done.take() {
+                                    d(result);
+                                }
+                                ControlFlow::Break
+                            }
+                            Ok(Err(e)) => {
+                                if let Some(d) = done.take() {
+                                    d(Err(e));
+                                }
+                                ControlFlow::Break
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Empty) => ControlFlow::Continue,
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                if let Some(d) = done.take() {
+                                    d(Err("İşlem başarısız".to_string()));
+                                }
+                                ControlFlow::Break
+                            }
+                        }
+                    });
+                }
             }
             "download_control" => {
                 let action = arg_str(&call.arguments, "action").unwrap_or("");
@@ -2017,6 +2324,51 @@ impl App {
                 self.ops.info(
                     "İndirmeler sürdürülüyor",
                     &format!("{n} indirme"),
+                    Duration::from_secs(2),
+                );
+                Ok(())
+            }
+            "pause_item" | "resume_item" => {
+                let title_q = arg_str(&call.arguments, "title").map(str::to_string);
+                let season = arg_u64(&call.arguments, "season");
+                let episode = arg_u64(&call.arguments, "episode");
+                let current_title = self.assistant_current_title();
+                let current_ep = self.assistant_current_episode();
+                let cur_title =
+                    current_title.or_else(|| current_ep.as_ref().map(|(t, _)| t.clone()));
+                let current_name = cur_title.as_ref().map(|t| t.name.clone());
+                let current_id = cur_title.as_ref().map(|t| t.id);
+                let current_season = current_ep.as_ref().map(|(_, e)| e.season);
+                let current_episode = current_ep.as_ref().map(|(_, e)| e.episode);
+                let query = crate::assistant_media::DownloadQuery {
+                    title: title_q.as_deref(),
+                    current_title: current_name.as_deref(),
+                    current_title_id: current_id,
+                    current_season,
+                    current_episode,
+                    season,
+                    episode,
+                };
+                let records = self.dl_manager.snapshot();
+                let resume = action == "resume_item";
+                let id = crate::assistant_media::select_download_target(&records, &query, resume)?;
+                if resume {
+                    self.dl_manager.resume(&id);
+                } else {
+                    self.dl_manager.pause(&id);
+                }
+                let detail = records
+                    .iter()
+                    .find(|r| r.id == id)
+                    .map(|r| format!("{} S{} B{}", r.title, r.season, r.episode))
+                    .unwrap_or_default();
+                self.ops.info(
+                    if resume {
+                        "İndirme sürdürülüyor"
+                    } else {
+                        "İndirme duraklatıldı"
+                    },
+                    &detail,
                     Duration::from_secs(2),
                 );
                 Ok(())

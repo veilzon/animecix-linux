@@ -1,7 +1,11 @@
+#![recursion_limit = "512"]
+
 mod api;
 mod app;
 mod aria;
 mod assistant;
+mod assistant_external;
+mod assistant_media;
 mod assistant_read;
 mod assistant_settings;
 mod assistant_skills;

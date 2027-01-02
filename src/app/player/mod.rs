@@ -306,6 +306,39 @@ impl EmbeddedPlayer {
         set_fullscreen(&st, want);
     }
 
+    /// Komut asistanı için oynatıcının o anki karesini ekran görüntüsü olarak kaydeder.
+    /// Pictures/AnimeciX altına yazar, panoya kopyalar ve kaydedilen tam dosya yolunu döndürür.
+    pub fn assistant_screenshot(&self) -> Result<String, String> {
+        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures)
+            .ok_or_else(|| "Resim klasörü bulunamadı".to_string())?;
+        let dir = pictures.join("AnimeciX");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Klasör oluşturulamadı: {e}"))?;
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let path = {
+            let s = self.state.borrow();
+            let Some(p) = s.player.as_ref() else {
+                return Err("Oynatıcı hazır değil".to_string());
+            };
+            let path = dir.join(menu::screenshot_filename(
+                &s.title.name,
+                s.ep.season,
+                s.ep.episode,
+                s.title.is_movie(),
+                ts,
+            ));
+            p.screenshot_to_file(&path.to_string_lossy())?;
+            path
+        };
+        let file = gtk::gio::File::for_path(&path);
+        if let Ok(tex) = gtk::gdk::Texture::from_file(&file) {
+            self.widget.display().clipboard().set_texture(&tex);
+        }
+        Ok(path.to_string_lossy().to_string())
+    }
+
     /// Oda durumunu oyuncu üst barındaki kişiler ikonuna yansıtır.
     pub fn set_room_indicator(&self, active: bool, count: usize, unread: bool) {
         let s = self.state.borrow();
